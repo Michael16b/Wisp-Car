@@ -1,15 +1,37 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/database/app_database.dart';
+
 import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/energy/presentation/energy_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/statistics/presentation/statistics_screen.dart';
 import '../features/trips/presentation/trips_screen.dart';
+import '../features/vehicles/presentation/vehicle_form_screen.dart';
+import '../features/vehicles/presentation/vehicles_screen.dart';
 
 final appRouter = GoRouter(
   initialLocation: '/',
   routes: [
+    GoRoute(
+      path: '/vehicles',
+      builder: (context, state) => const VehiclesScreen(),
+    ),
+    GoRoute(
+      path: '/vehicles/new',
+      builder: (context, state) => const VehicleFormScreen(),
+    ),
+    GoRoute(
+      path: '/vehicles/:id/edit',
+      builder: (context, state) {
+        final vehicle = state.extra;
+        if (vehicle is! Vehicle) {
+          return const VehiclesScreen();
+        }
+        return VehicleFormScreen(vehicle: vehicle);
+      },
+    ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) {
         return WispNavigationShell(navigationShell: navigationShell);

@@ -1,0 +1,360 @@
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/database/app_database.dart';
+import 'vehicles_providers.dart';
+
+class VehicleFormScreen extends ConsumerStatefulWidget {
+  const VehicleFormScreen({super.key, this.vehicle});
+
+  final Vehicle? vehicle;
+
+  @override
+  ConsumerState<VehicleFormScreen> createState() => _VehicleFormScreenState();
+}
+
+class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late final TextEditingController _brand;
+  late final TextEditingController _model;
+  late final TextEditingController _year;
+  late final TextEditingController _registration;
+  late final TextEditingController _fiscalPower;
+  late final TextEditingController _mileage;
+  late final TextEditingController _batteryUsable;
+  late final TextEditingController _batteryCapacity;
+  late final TextEditingController _wltpRange;
+  late final TextEditingController _consumption;
+  late final TextEditingController _tankCapacity;
+  late String _energyType;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final vehicle = widget.vehicle;
+    _name = TextEditingController(text: vehicle?.name);
+    _brand = TextEditingController(text: vehicle?.brand);
+    _model = TextEditingController(text: vehicle?.model);
+    _year = TextEditingController(text: vehicle?.year?.toString());
+    _registration = TextEditingController(text: vehicle?.registration);
+    _fiscalPower = TextEditingController(
+      text: vehicle?.fiscalPower?.toString(),
+    );
+    _mileage = TextEditingController(
+      text: vehicle == null
+          ? ''
+          : (vehicle.currentMileageMeters / 1000).toStringAsFixed(1),
+    );
+    _batteryUsable = TextEditingController(
+      text: vehicle?.batteryUsableWh == null
+          ? ''
+          : (vehicle!.batteryUsableWh! / 1000).toStringAsFixed(1),
+    );
+    _batteryCapacity = TextEditingController(
+      text: vehicle?.batteryCapacityWh == null
+          ? ''
+          : (vehicle!.batteryCapacityWh! / 1000).toStringAsFixed(1),
+    );
+    _wltpRange = TextEditingController(
+      text: vehicle?.wltpRangeMeters == null
+          ? ''
+          : (vehicle!.wltpRangeMeters! / 1000).toStringAsFixed(0),
+    );
+    _consumption = TextEditingController(
+      text: vehicle?.referenceConsumptionWhPerKm == null
+          ? ''
+          : (vehicle!.referenceConsumptionWhPerKm! / 10).toStringAsFixed(1),
+    );
+    _tankCapacity = TextEditingController(
+      text: vehicle?.tankCapacityMl == null
+          ? ''
+          : (vehicle!.tankCapacityMl! / 1000).toStringAsFixed(0),
+    );
+    _energyType = vehicle?.energyType ?? 'electric';
+  }
+
+  @override
+  void dispose() {
+    for (final controller in [
+      _name,
+      _brand,
+      _model,
+      _year,
+      _registration,
+      _fiscalPower,
+      _mileage,
+      _batteryUsable,
+      _batteryCapacity,
+      _wltpRange,
+      _consumption,
+      _tankCapacity,
+    ]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  int? _parseInt(String value) =>
+      value.trim().isEmpty ? null : int.tryParse(value.trim());
+
+  int? _parseWh(String value) {
+    final parsed = double.tryParse(value.trim().replaceComma());
+    return parsed == null ? null : (parsed * 1000).round();
+  }
+
+  int? _parseConsumption(String value) {
+    final parsed = double.tryParse(value.trim().replaceComma());
+    return parsed == null ? null : (parsed * 10).round();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _saving = true);
+    final repository = ref.read(vehicleRepositoryProvider);
+    final mileageKm = double.tryParse(_mileage.text.trim().replaceComma()) ?? 0;
+    final vehicle = widget.vehicle;
+
+    final companion = VehiclesCompanion(
+      name: Value(_name.text.trim()),
+      brand: Value(_brand.text.trim()),
+      model: Value(_model.text.trim()),
+      year: Value(_parseInt(_year.text)),
+      registration: Value(
+        _registration.text.trim().isEmpty ? null : _registration.text.trim(),
+      ),
+      energyType: Value(_energyType),
+      fiscalPower: Value(_parseInt(_fiscalPower.text)),
+      currentMileageMeters: Value((mileageKm * 1000).round()),
+      batteryCapacityWh: Value(
+        _energyType == 'electric' ? _parseWh(_batteryCapacity.text) : null,
+      ),
+      batteryUsableWh: Value(
+        _energyType == 'electric' ? _parseWh(_batteryUsable.text) : null,
+      ),
+      wltpRangeMeters: Value(
+        _energyType == 'electric'
+            ? (_parseInt(_wltpRange.text) ?? 0) * 1000
+            : null,
+      ),
+      referenceConsumptionWhPerKm: Value(
+        _energyType == 'electric' ? _parseConsumption(_consumption.text) : null,
+      ),
+      tankCapacityMl: Value(
+        _energyType == 'electric'
+            ? null
+            : (_parseInt(_tankCapacity.text) ?? 0) * 1000,
+      ),
+      fuelType: Value(_energyType == 'thermal' ? 'unspecified' : null),
+      updatedAt: Value(DateTime.now()),
+    );
+
+    if (vehicle == null) {
+      await repository.insert(
+        VehiclesCompanion.insert(
+          id: 'vehicle-${DateTime.now().microsecondsSinceEpoch}',
+          name: _name.text.trim(),
+          brand: Value(_brand.text.trim()),
+          model: Value(_model.text.trim()),
+          year: Value(_parseInt(_year.text)),
+          registration: Value(
+            _registration.text.trim().isEmpty
+                ? null
+                : _registration.text.trim(),
+          ),
+          energyType: _energyType,
+          fiscalPower: Value(_parseInt(_fiscalPower.text)),
+          currentMileageMeters: Value((mileageKm * 1000).round()),
+          batteryCapacityWh: Value(
+            _energyType == 'electric' ? _parseWh(_batteryCapacity.text) : null,
+          ),
+          batteryUsableWh: Value(
+            _energyType == 'electric' ? _parseWh(_batteryUsable.text) : null,
+          ),
+          wltpRangeMeters: Value(
+            _energyType == 'electric'
+                ? (_parseInt(_wltpRange.text) ?? 0) * 1000
+                : null,
+          ),
+          referenceConsumptionWhPerKm: Value(
+            _energyType == 'electric'
+                ? _parseConsumption(_consumption.text)
+                : null,
+          ),
+          tankCapacityMl: Value(
+            _energyType == 'electric'
+                ? null
+                : (_parseInt(_tankCapacity.text) ?? 0) * 1000,
+          ),
+          fuelType: Value(_energyType == 'thermal' ? 'unspecified' : null),
+        ),
+      );
+    } else {
+      await repository.updateById(vehicle.id, companion);
+    }
+
+    if (mounted) context.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEditing = widget.vehicle != null;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(isEditing ? 'Modifier le véhicule' : 'Nouveau véhicule'),
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            TextFormField(
+              controller: _name,
+              decoration: const InputDecoration(labelText: 'Nom personnalisé'),
+              textInputAction: TextInputAction.next,
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? 'Le nom est obligatoire'
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(
+                  value: 'electric',
+                  label: Text('Électrique'),
+                  icon: Icon(Icons.bolt),
+                ),
+                ButtonSegment(
+                  value: 'thermal',
+                  label: Text('Thermique'),
+                  icon: Icon(Icons.local_gas_station),
+                ),
+                ButtonSegment(
+                  value: 'hybrid',
+                  label: Text('Hybride'),
+                  icon: Icon(Icons.energy_savings_leaf),
+                ),
+              ],
+              selected: {_energyType},
+              onSelectionChanged: (values) =>
+                  setState(() => _energyType = values.first),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _brand,
+              decoration: const InputDecoration(labelText: 'Marque'),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _model,
+              decoration: const InputDecoration(labelText: 'Modèle'),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _year,
+              decoration: const InputDecoration(labelText: 'Année'),
+              keyboardType: TextInputType.number,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _registration,
+              decoration: const InputDecoration(
+                labelText: 'Immatriculation (facultatif)',
+              ),
+              textCapitalization: TextCapitalization.characters,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _fiscalPower,
+              decoration: const InputDecoration(labelText: 'Puissance fiscale'),
+              keyboardType: TextInputType.number,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _mileage,
+              decoration: const InputDecoration(
+                labelText: 'Kilométrage actuel (km)',
+              ),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+            ),
+            if (_energyType == 'electric') ...[
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _batteryCapacity,
+                decoration: const InputDecoration(
+                  labelText: 'Capacité batterie nominale (kWh)',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _batteryUsable,
+                decoration: const InputDecoration(
+                  labelText: 'Capacité utile (kWh)',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _wltpRange,
+                decoration: const InputDecoration(
+                  labelText: 'Autonomie WLTP (km)',
+                ),
+                keyboardType: TextInputType.number,
+              ),
+            ] else ...[
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _tankCapacity,
+                decoration: const InputDecoration(
+                  labelText: 'Capacité du réservoir (litres)',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _consumption,
+              decoration: InputDecoration(
+                labelText: _energyType == 'electric'
+                    ? 'Consommation moyenne (kWh/100 km)'
+                    : 'Consommation moyenne (l/100 km)',
+              ),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+            ),
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              onPressed: _saving ? null : _save,
+              icon: _saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.check),
+              label: Text(isEditing ? 'Enregistrer' : 'Créer le véhicule'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+extension on String {
+  String replaceComma() => replaceAll(',', '.');
+}

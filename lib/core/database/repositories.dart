@@ -16,12 +16,37 @@ class VehicleRepository {
     return query.get();
   }
 
+  Stream<List<Vehicle>> watchAll({bool includeArchived = false}) {
+    final query = database.select(database.vehicles)
+      ..orderBy([(table) => OrderingTerm.asc(table.name)]);
+    if (!includeArchived) {
+      query.where((table) => table.archived.equals(false));
+    }
+    return query.watch();
+  }
+
   Future<int> insert(VehiclesCompanion companion) {
     return database.into(database.vehicles).insert(companion);
   }
 
   Future<bool> update(VehiclesCompanion companion) {
     return database.update(database.vehicles).replace(companion);
+  }
+
+  Future<int> updateById(String id, VehiclesCompanion companion) {
+    return (database.update(
+      database.vehicles,
+    )..where((table) => table.id.equals(id))).write(companion);
+  }
+
+  Future<int> setArchived(String id, bool archived) {
+    return updateById(
+      id,
+      VehiclesCompanion(
+        archived: Value(archived),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
   }
 
   Future<int> deleteById(String id) {

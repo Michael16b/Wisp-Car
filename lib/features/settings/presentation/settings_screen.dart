@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -9,16 +10,17 @@ class SettingsScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Réglages')),
       body: ListView(
         padding: const EdgeInsets.all(16),
-        children: const [
+        children: [
           ListTile(
             leading: Icon(Icons.palette_outlined),
             title: Text('Thème'),
             subtitle: Text('Mode système, clair ou sombre'),
           ),
           ListTile(
-            leading: Icon(Icons.directions_car_outlined),
-            title: Text('Véhicules'),
-            subtitle: Text('Gestion des véhicules'),
+            leading: const Icon(Icons.directions_car_outlined),
+            title: const Text('Véhicules'),
+            subtitle: const Text('Gestion des véhicules'),
+            onTap: () => context.push('/vehicles'),
           ),
           ListTile(
             leading: Icon(Icons.calculate_outlined),
