@@ -126,7 +126,7 @@ void main() {
     );
     await tester.tap(find.text('Continuer'));
     await tester.pump(const Duration(milliseconds: 450));
-    await tester.ensureVisible(find.text('LOA, loyer et kilométrage'));
+    await _scrollTileIntoTapArea(tester, 'LOA, loyer et kilométrage');
     await tester.tap(find.text('LOA, loyer et kilométrage'));
     await tester.pump(const Duration(milliseconds: 250));
     await tester.ensureVisible(find.text('Véhicule en LOA / LLD'));
