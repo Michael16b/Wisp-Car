@@ -53,6 +53,7 @@ void main() {
       240,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('Barème kilométrique'));
     await tester.tap(find.text('Barème kilométrique'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     await tester.tap(find.text('Usage professionnel'));
@@ -94,6 +95,7 @@ void main() {
       240,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('Cartes de fidélité'));
     await tester.tap(find.text('Cartes de fidélité'));
     await tester.pump(const Duration(milliseconds: 450));
     await tester.tap(find.text('TotalEnergies').last);
@@ -112,6 +114,7 @@ void main() {
       240,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('Créer un véhicule manuellement'));
     await tester.tap(find.text('Créer un véhicule manuellement'));
     await tester.pump(const Duration(milliseconds: 450));
     expect(
@@ -126,6 +129,7 @@ void main() {
       240,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('Configurer un véhicule'));
     await tester.tap(find.text('Configurer un véhicule'));
     await tester.pump(const Duration(milliseconds: 450));
     await tester.enterText(
@@ -331,6 +335,7 @@ void main() {
       240,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('Devise et unités'));
     await tester.tap(find.text('Devise et unités'));
     await tester.pump(const Duration(milliseconds: 450));
     final distanceUnits = find.byType(DropdownButtonFormField<String>).first;
@@ -354,6 +359,7 @@ void main() {
       240,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('Mes véhicules'));
     await tester.tap(find.text('Mes véhicules'));
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Design'), findsOneWidget);
