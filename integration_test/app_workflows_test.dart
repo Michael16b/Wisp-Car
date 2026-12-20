@@ -48,12 +48,7 @@ void main() {
       await SettingsRepository(database).getJson('theme_mode'),
       contains('light'),
     );
-    final mileageTile = find.text('Barème kilométrique');
-    final mileageScrollPosition = Scrollable.of(
-      tester.element(mileageTile),
-    ).position;
-    mileageScrollPosition.jumpTo(mileageScrollPosition.pixels + 120);
-    await tester.pump();
+    await _scrollSettingsTileIntoTapArea(tester, 'Barème kilométrique');
     await tester.tap(find.text('Barème kilométrique'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     await tester.tap(find.text('Usage professionnel'));
@@ -90,12 +85,7 @@ void main() {
     await tester.pageBack();
     await tester.pump(const Duration(milliseconds: 450));
 
-    await tester.scrollUntilVisible(
-      find.text('Cartes de fidélité'),
-      240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text('Cartes de fidélité'));
+    await _scrollSettingsTileIntoTapArea(tester, 'Cartes de fidélité');
     await tester.tap(find.text('Cartes de fidélité'));
     await tester.pump(const Duration(milliseconds: 450));
     await tester.tap(find.text('TotalEnergies').last);
@@ -109,12 +99,10 @@ void main() {
     await tester.pageBack();
     await tester.pump(const Duration(milliseconds: 450));
 
-    await tester.scrollUntilVisible(
-      find.text('Créer un véhicule manuellement'),
-      240,
-      scrollable: find.byType(Scrollable).first,
+    await _scrollSettingsTileIntoTapArea(
+      tester,
+      'Créer un véhicule manuellement',
     );
-    await tester.ensureVisible(find.text('Créer un véhicule manuellement'));
     await tester.tap(find.text('Créer un véhicule manuellement'));
     await tester.pump(const Duration(milliseconds: 450));
     expect(
@@ -124,12 +112,7 @@ void main() {
       contains('true'),
     );
 
-    await tester.scrollUntilVisible(
-      find.text('Configurer un véhicule'),
-      240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text('Configurer un véhicule'));
+    await _scrollSettingsTileIntoTapArea(tester, 'Configurer un véhicule');
     await tester.tap(find.text('Configurer un véhicule'));
     await tester.pump(const Duration(milliseconds: 450));
     await tester.enterText(
@@ -330,12 +313,7 @@ void main() {
 
     await tester.tap(find.text('Réglages').last);
     await tester.pump(const Duration(milliseconds: 450));
-    await tester.scrollUntilVisible(
-      find.text('Devise et unités'),
-      240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text('Devise et unités'));
+    await _scrollSettingsTileIntoTapArea(tester, 'Devise et unités');
     await tester.tap(find.text('Devise et unités'));
     await tester.pump(const Duration(milliseconds: 450));
     final distanceUnits = find.byType(DropdownButtonFormField<String>).first;
@@ -354,12 +332,7 @@ void main() {
 
     // Garage design and compact layouts both render, and archive/restore/delete
     // actions update the actual vehicle records.
-    await tester.scrollUntilVisible(
-      find.text('Mes véhicules'),
-      240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text('Mes véhicules'));
+    await _scrollSettingsTileIntoTapArea(tester, 'Mes véhicules');
     await tester.tap(find.text('Mes véhicules'));
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Design'), findsOneWidget);
@@ -412,4 +385,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 450));
     expect(await VehicleRepository(database).watchAll().first, hasLength(1));
   });
+}
+
+Future<void> _scrollSettingsTileIntoTapArea(
+  WidgetTester tester,
+  String title,
+) async {
+  final tile = find.text(title);
+  final scrollable = find.byType(Scrollable).first;
+  await tester.scrollUntilVisible(tile, 240, scrollable: scrollable);
+  final position = Scrollable.of(tester.element(tile)).position;
+  final nextOffset = (position.pixels + 120)
+      .clamp(position.minScrollExtent, position.maxScrollExtent)
+      .toDouble();
+  position.jumpTo(nextOffset);
+  await tester.pump();
 }
