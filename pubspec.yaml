@@ -73,6 +73,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/brand/wisp-car-icon.png
+    - assets/brand/wisp-car-icon.svg
 
   # To add assets to your application, add an assets section, like this:
   # assets:

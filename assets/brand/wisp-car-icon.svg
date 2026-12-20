@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Wisp Car — voiture et économies">
+<defs>
+ <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#55C8E8"/><stop offset="1" stop-color="#36D399"/></linearGradient>
+ <linearGradient id="coin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8DEBD2"/><stop offset="1" stop-color="#36D399"/></linearGradient>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>
+</defs>
+<rect width="512" height="512" rx="112" fill="#0B1220"/>
+<rect x="22" y="22" width="468" height="468" rx="96" fill="#111D2D" stroke="#233448" stroke-width="4"/>
+<circle cx="356" cy="158" r="91" fill="#36D399" opacity=".14" filter="url(#shadow)"/>
+<circle cx="356" cy="158" r="83" fill="url(#coin)"/>
+<circle cx="356" cy="158" r="68" fill="none" stroke="#0B1220" stroke-opacity=".14" stroke-width="3"/>
+<text x="356" y="189" text-anchor="middle" font-family="Arial,sans-serif" font-size="91" font-weight="700" fill="#0B1220">€</text>
+<!-- wheels -->
+<circle cx="145" cy="351" r="47" fill="#09131F" stroke="#30465A" stroke-width="5"/>
+<circle cx="145" cy="351" r="22" fill="url(#accent)"/>
+<circle cx="365" cy="351" r="47" fill="#09131F" stroke="#30465A" stroke-width="5"/>
+<circle cx="365" cy="351" r="22" fill="url(#accent)"/>
+<!-- confident, compact side profile -->
+<path d="M72 319 89 286Q95 276 111 272L159 218Q170 205 190 205H307Q324 205 337 220L382 273 417 284Q434 290 440 309L442 329Q443 339 431 341H80Q68 340 70 329Z" fill="#F5F7FA"/>
+<path d="M126 270 167 224Q174 216 190 216H244V270Z" fill="#173044"/>
+<path d="M257 216H304Q315 216 324 228L356 270H257Z" fill="#173044"/>
+<path d="M251 216V271" stroke="#55C8E8" stroke-width="5"/>
+<path d="M80 309H94" stroke="#36D399" stroke-width="11" stroke-linecap="round"/>
+<path d="M418 309H431" stroke="#55C8E8" stroke-width="11" stroke-linecap="round"/>
+<path d="M106 285H405" stroke="#D8E5ED" stroke-opacity=".75" stroke-width="3"/>
+</svg>

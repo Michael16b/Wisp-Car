@@ -1,20 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="Wisp Car">
-  <defs>
-    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#55C8E8"/>
-      <stop offset="1" stop-color="#36D399"/>
-    </linearGradient>
-  </defs>
-  <rect width="1200" height="360" rx="48" fill="#0B1220"/>
-  <g transform="translate(62 62)">
-    <rect x="0" y="0" width="236" height="236" rx="56" fill="#151F30" stroke="#273449" stroke-width="4"/>
-    <path d="M58 166c26-66 52-112 94-112 25 0 43 15 55 40" fill="none" stroke="url(#mark)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M55 166c34 28 72 42 125 36" fill="none" stroke="#F5F7FA" stroke-width="18" stroke-linecap="round"/>
-    <circle cx="50" cy="166" r="18" fill="#36D399"/>
-    <circle cx="180" cy="202" r="18" fill="#55C8E8"/>
-    <path d="M146 35h42v56h-42z" fill="#36D399" rx="8"/>
-  </g>
-  <text x="350" y="210" fill="#F5F7FA" font-family="Inter, Manrope, Arial, sans-serif" font-size="132" font-weight="750" letter-spacing="0">Wisp</text>
-  <text x="680" y="210" fill="#36D399" font-family="Inter, Manrope, Arial, sans-serif" font-size="132" font-weight="750" letter-spacing="0">Car</text>
-  <text x="354" y="260" fill="#A7B2C4" font-family="Inter, Manrope, Arial, sans-serif" font-size="30" font-weight="600" letter-spacing="1">Conduire mieux. Comptabiliser juste.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="Wisp Car — votre voiture et votre budget">
+<defs><linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#55C8E8"/><stop offset="1" stop-color="#36D399"/></linearGradient><linearGradient id="coin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8DEBD2"/><stop offset="1" stop-color="#36D399"/></linearGradient></defs>
+<rect width="1200" height="360" rx="48" fill="#0B1220"/>
+<g transform="translate(54 54) scale(.492)">
+<rect width="512" height="512" rx="112" fill="#0B1220"/><rect x="22" y="22" width="468" height="468" rx="96" fill="#111D2D" stroke="#233448" stroke-width="4"/>
+<circle cx="356" cy="158" r="83" fill="url(#coin)"/><circle cx="356" cy="158" r="68" fill="none" stroke="#0B1220" stroke-opacity=".14" stroke-width="3"/><text x="356" y="189" text-anchor="middle" font-family="Arial,sans-serif" font-size="91" font-weight="700" fill="#0B1220">€</text>
+<circle cx="145" cy="351" r="47" fill="#09131F" stroke="#30465A" stroke-width="5"/><circle cx="145" cy="351" r="22" fill="url(#accent)"/><circle cx="365" cy="351" r="47" fill="#09131F" stroke="#30465A" stroke-width="5"/><circle cx="365" cy="351" r="22" fill="url(#accent)"/>
+<path d="M72 319 89 286Q95 276 111 272L159 218Q170 205 190 205H307Q324 205 337 220L382 273 417 284Q434 290 440 309L442 329Q443 339 431 341H80Q68 340 70 329Z" fill="#F5F7FA"/><path d="M126 270 167 224Q174 216 190 216H244V270Z" fill="#173044"/><path d="M257 216H304Q315 216 324 228L356 270H257Z" fill="#173044"/><path d="M251 216V271" stroke="#55C8E8" stroke-width="5"/><path d="M80 309H94M418 309H431" stroke="#36D399" stroke-width="11" stroke-linecap="round"/><path d="M106 285H405" stroke="#D8E5ED" stroke-opacity=".75" stroke-width="3"/>
+</g>
+<text x="340" y="184" fill="#F5F7FA" font-family="Inter,Manrope,Arial,sans-serif" font-size="108" font-weight="750">Wisp</text><text x="595" y="184" fill="#36D399" font-family="Inter,Manrope,Arial,sans-serif" font-size="108" font-weight="750">Car</text>
+<text x="344" y="238" fill="#A7B2C4" font-family="Inter,Manrope,Arial,sans-serif" font-size="26" font-weight="600" letter-spacing="1">VOTRE VOITURE. VOTRE BUDGET. EN CLAIR.</text>
 </svg>
