@@ -1,4 +1,4 @@
-name: Release
+name: GitHub Release - executables
 
 on:
   workflow_dispatch:
@@ -24,17 +24,11 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter test
       - run: flutter build apk --release
-      - run: flutter test test/screenshots/app_screenshots_test.dart
       - uses: actions/upload-artifact@v4
         with:
           name: wisp-car-android
           path: build/app/outputs/flutter-apk/app-release.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wisp-car-screenshots
-          path: build/screenshots
 
   ios:
     runs-on: macos-14
@@ -48,11 +42,11 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build ios --release --no-codesign
-      - run: cd build/ios/iphoneos && zip -r ../../../wisp-car-ios.zip Runner.app
+      - run: cd build/ios/iphoneos && zip -r ../../../wisp-car-ios-unsigned.zip Runner.app
       - uses: actions/upload-artifact@v4
         with:
           name: wisp-car-ios
-          path: wisp-car-ios.zip
+          path: wisp-car-ios-unsigned.zip
 
   macos:
     runs-on: macos-14

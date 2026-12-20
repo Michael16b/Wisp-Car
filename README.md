@@ -164,10 +164,14 @@ Voir [docs/backup.md](docs/backup.md).
 | Workflow | Déclenchement | Résultat |
 |---|---|---|
 | `ci.yml` | push / pull request | analyse, format, tests et couverture |
-| `build.yml` | manuel ou tag `v*` | artifacts Android, iOS, macOS, Windows, Linux et web |
-| `release.yml` | tag `v*` | release GitHub avec APK et archive web |
+| `build.yml` | push `main` ou manuel | artifacts Android APK, iOS unsigned, macOS, Windows et Linux |
+| `release.yml` | tag `v*` ou manuel | GitHub Release avec les exécutables Android, iOS unsigned, macOS, Windows et Linux |
 | `dependency-review.yml` | pull request | revue des dépendances |
 | Dependabot | hebdomadaire | mises à jour Dart/Pub et GitHub Actions |
+
+Après chaque push sur `main`, ouvrez GitHub Actions → `CD - Multi-platform applications` → `Artifacts` pour télécharger les builds disponibles.
+
+Après avoir poussé un tag `v*`, ouvrez GitHub Releases pour télécharger les exécutables attachés.
 
 Voir [docs/ci-cd.md](docs/ci-cd.md).
 
