@@ -54,6 +54,13 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.ensureVisible(find.text('Barème kilométrique'));
+    // Settings content scrolls behind the persistent navigation bar. Put the
+    // tile well clear of that overlay before tapping it on the emulator.
+    await tester.drag(
+      find.byType(Scrollable).first,
+      const Offset(0, -260),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(find.text('Barème kilométrique'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     await tester.tap(find.text('Usage professionnel'));
