@@ -395,11 +395,12 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                           final found = await VehicleCatalog.search(
                             makeController.text,
                           );
-                          if (dialogContext.mounted)
+                          if (dialogContext.mounted) {
                             refresh(() {
                               results = found;
                               loading = false;
                             });
+                          }
                         },
                   icon: const Icon(Icons.search),
                   label: Text(loading ? 'Recherche…' : 'Charger les modèles'),
@@ -438,8 +439,9 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     if (picked != null) {
       _brand.text = picked.make;
       _model.text = picked.model;
-      if (_name.text.trim().isEmpty)
+      if (_name.text.trim().isEmpty) {
         _name.text = '${picked.make} ${picked.model}';
+      }
     }
   }
 }

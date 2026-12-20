@@ -67,7 +67,7 @@ jobs:
           path: wisp-car-macos.zip
 
   windows:
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -77,11 +77,6 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - name: Configure Visual Studio 2022
-        shell: pwsh
-        run: |
-          echo "CMAKE_GENERATOR=Visual Studio 17 2022" >> $env:GITHUB_ENV
-          echo "CMAKE_GENERATOR_PLATFORM=x64" >> $env:GITHUB_ENV
       - run: flutter build windows --release
       - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath wisp-car-windows.zip
       - uses: actions/upload-artifact@v4
