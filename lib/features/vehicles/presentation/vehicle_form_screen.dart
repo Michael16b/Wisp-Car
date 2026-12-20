@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../data/vehicle_catalog.dart';
 
 import '../../../core/database/app_database.dart';
 import 'vehicles_providers.dart';
@@ -248,6 +249,12 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
               controller: _brand,
               decoration: const InputDecoration(labelText: 'Marque'),
             ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _chooseCatalogModel,
+              icon: const Icon(Icons.travel_explore),
+              label: const Text('Rechercher un modèle dans le catalogue'),
+            ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _model,
@@ -264,6 +271,8 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
               controller: _registration,
               decoration: const InputDecoration(
                 labelText: 'Immatriculation (facultatif)',
+                helperText:
+                    'La recherche par plaque requiert un fournisseur SIV habilité. La plaque sera conservée pour votre suivi.',
               ),
               textCapitalization: TextCapitalization.characters,
             ),
@@ -352,6 +361,86 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _chooseCatalogModel() async {
+    final makeController = TextEditingController(text: _brand.text);
+    List<VehicleModel> results = const [];
+    var loading = false;
+    final picked = await showDialog<VehicleModel>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('Catalogue de véhicules'),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: makeController,
+                  decoration: const InputDecoration(
+                    labelText: 'Marque (ex. Renault, Tesla)',
+                  ),
+                  onChanged: (_) => refresh(() {
+                    results = [];
+                  }),
+                ),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: loading
+                      ? null
+                      : () async {
+                          refresh(() => loading = true);
+                          final found = await VehicleCatalog.search(
+                            makeController.text,
+                          );
+                          if (dialogContext.mounted)
+                            refresh(() {
+                              results = found;
+                              loading = false;
+                            });
+                        },
+                  icon: const Icon(Icons.search),
+                  label: Text(loading ? 'Recherche…' : 'Charger les modèles'),
+                ),
+                const SizedBox(height: 8),
+                if (results.isEmpty && !loading)
+                  const Text(
+                    'Saisissez une marque puis lancez la recherche. Le catalogue est fourni par vPIC / NHTSA.',
+                  ),
+                if (results.isNotEmpty)
+                  SizedBox(
+                    height: 240,
+                    child: ListView.builder(
+                      itemCount: results.length,
+                      itemBuilder: (_, i) => ListTile(
+                        dense: true,
+                        title: Text(results[i].model),
+                        subtitle: Text(results[i].make),
+                        onTap: () => Navigator.pop(dialogContext, results[i]),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Fermer'),
+            ),
+          ],
+        ),
+      ),
+    );
+    makeController.dispose();
+    if (picked != null) {
+      _brand.text = picked.make;
+      _model.text = picked.model;
+      if (_name.text.trim().isEmpty)
+        _name.text = '${picked.make} ${picked.model}';
+    }
   }
 }
 

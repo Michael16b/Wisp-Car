@@ -22,6 +22,8 @@ Le workflow `build.yml` construit:
 
 Les artifacts sont téléversés sur GitHub Actions. iOS reste non signé: une signature Apple requiert les certificats et secrets du compte développeur.
 
+À la fin de chaque build réussi sur `main`, `pages.yml` récupère les artifacts du run correspondant et les publie dans `docs/downloads` sur GitHub Pages. La page [Wisp Car](https://michael16b.github.io/Wisp-Car/) offre ainsi les liens directs vers les builds les plus récents, sans passer par l’interface Actions. Les fichiers restent disponibles sur Pages jusqu’au prochain déploiement. L’archive iOS n’est pas signée et nécessite une signature développeur pour l’installation.
+
 ## Release
 
 Le workflow `release.yml` se déclenche sur les tags `v*` et publie un APK Android, une archive web et des notes de release automatiques.

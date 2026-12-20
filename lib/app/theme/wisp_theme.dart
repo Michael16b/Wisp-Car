@@ -61,7 +61,7 @@ class WispTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(22),
           side: const BorderSide(color: Color(0xFF273449)),
         ),
       ),
@@ -114,7 +114,7 @@ class WispTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(22),
           side: const BorderSide(color: Color(0xFFE2E8F0)),
         ),
       ),

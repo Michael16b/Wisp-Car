@@ -27,7 +27,13 @@ class DashboardScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Wisp Car'),
+        title: const Row(
+          children: [
+            Icon(Icons.bolt_rounded, color: Color(0xFF36D399)),
+            SizedBox(width: 8),
+            Text('Wisp Car'),
+          ],
+        ),
         actions: const [
           IconButton(
             onPressed: null,
@@ -49,8 +55,16 @@ class DashboardScreen extends ConsumerWidget {
           Container(
             height: 250,
             decoration: BoxDecoration(
-              color: const Color(0xFF151F30),
-              borderRadius: BorderRadius.circular(8),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xFF1E3041),
+                  Color(0xFF101A29),
+                  Color(0xFF102B31),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(28),
               border: Border.all(color: const Color(0xFF273449)),
             ),
             child: Stack(
@@ -83,7 +97,7 @@ class DashboardScreen extends ConsumerWidget {
                     ),
                     decoration: BoxDecoration(
                       color: const Color(0xFF36D399).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(30),
                     ),
                     child: Text(
                       '${profile.batteryPercent} %  •  ${profile.rangeKm} km',
@@ -107,7 +121,22 @@ class DashboardScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 18),
-          Text('Décembre 2026', style: Theme.of(context).textTheme.titleLarge),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Votre activité',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              Text(
+                'DÉCEMBRE 2026',
+                style: Theme.of(
+                  context,
+                ).textTheme.labelSmall?.copyWith(letterSpacing: 1.2),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -210,7 +239,7 @@ class _Metric extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
               color: accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(14),
             ),
             child: Text(
               trend,

@@ -169,7 +169,7 @@ Voir [docs/backup.md](docs/backup.md).
 | `dependency-review.yml` | pull request | revue des dépendances |
 | Dependabot | hebdomadaire | mises à jour Dart/Pub et GitHub Actions |
 
-Après chaque push sur `main`, ouvrez GitHub Actions → `CD - Multi-platform applications` → `Artifacts` pour télécharger les builds disponibles.
+Après chaque build réussi sur `main`, les fichiers sont publiés automatiquement sur [la page de téléchargement Wisp Car](https://michael16b.github.io/Wisp-Car/). Android, Windows, macOS, Linux et l’archive iOS non signée y sont proposés par lien direct.
 
 Après avoir poussé un tag `v*`, ouvrez GitHub Releases pour télécharger les exécutables attachés.
 

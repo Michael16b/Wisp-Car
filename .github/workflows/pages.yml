@@ -1,12 +1,13 @@
 name: Deploy product page
 
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+  workflow_run:
+    workflows: [CD - Multi-platform applications]
+    types: [completed]
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -16,12 +17,48 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Download Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: wisp-car-android-apk
+          path: docs/downloads/android
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download iOS archive
+        uses: actions/download-artifact@v4
+        with:
+          name: wisp-car-ios-unsigned
+          path: docs/downloads/ios
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download desktop builds
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wisp-car-*
+          path: docs/downloads/desktop
+          merge-multiple: false
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare latest build metadata
+        shell: bash
+        run: |
+          rm -rf docs/downloads/desktop/wisp-car-android-apk docs/downloads/desktop/wisp-car-ios-unsigned docs/downloads/desktop/wisp-car-screenshots
+          cat > docs/latest-build.json <<'JSON'
+          {
+            "version": "${{ github.event.workflow_run.head_sha || github.sha }}",
+            "run": "${{ github.event.workflow_run.html_url || github.server_url }}",
+            "builtAt": "${{ github.event.workflow_run.updated_at || github.event.repository.updated_at }}"
+          }
+          JSON
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload static product page
