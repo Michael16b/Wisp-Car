@@ -53,11 +53,10 @@ void main() {
       240,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.drag(
-      find.byType(Scrollable).first,
-      const Offset(0, -80),
+    await tester.ensureVisible(
+      find.text('Barème kilométrique'),
+      alignment: 0.5,
     );
-    await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('Barème kilométrique'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     await tester.tap(find.text('Usage professionnel'));
