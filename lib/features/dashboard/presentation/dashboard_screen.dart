@@ -23,10 +23,16 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _carMotion = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 3200),
-  )..repeat(reverse: true);
+  late final AnimationController _carMotion;
+
+  @override
+  void initState() {
+    super.initState();
+    _carMotion = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..forward();
+  }
 
   @override
   void dispose() {
@@ -78,6 +84,58 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     }
 
     final car = cars.first;
+    final carCharges =
+        (charges.valueOrNull ?? const <ChargingSession>[])
+            .where((session) => session.vehicleId == car.id)
+            .toList()
+          ..sort((a, b) => b.sessionDate.compareTo(a.sessionDate));
+    final lastCharge = carCharges.firstOrNull;
+    final carFills =
+        (fuels.valueOrNull ?? const <FuelSession>[])
+            .where(
+              (session) =>
+                  session.vehicleId == car.id && session.isCompleteFill,
+            )
+            .toList()
+          ..sort((a, b) => b.sessionDate.compareTo(a.sessionDate));
+    final lastFullFill = carFills.firstOrNull;
+    final fullElectricRangeKm = car.wltpRangeMeters != null
+        ? car.wltpRangeMeters! ~/ 1000
+        : (car.batteryUsableWh != null &&
+                  car.referenceConsumptionWhPerKm != null &&
+                  car.referenceConsumptionWhPerKm! > 0
+              ? car.batteryUsableWh! ~/ car.referenceConsumptionWhPerKm!
+              : null);
+    final batteryPermille = lastCharge?.batteryEndPermille;
+    final electricRangeKm = fullElectricRangeKm == null
+        ? null
+        : batteryPermille == null
+        ? fullElectricRangeKm
+        : fullElectricRangeKm * batteryPermille ~/ 1000;
+    final fuelRangeKm =
+        lastFullFill == null ||
+            car.tankCapacityMl == null ||
+            car.referenceConsumptionWhPerKm == null ||
+            car.referenceConsumptionWhPerKm! <= 0 ||
+            car.currentMileageMeters < lastFullFill.mileageMeters
+        ? null
+        : ((car.tankCapacityMl! / 1000 -
+                      (car.currentMileageMeters - lastFullFill.mileageMeters) /
+                          1000 *
+                          car.referenceConsumptionWhPerKm! /
+                          1000) /
+                  (car.referenceConsumptionWhPerKm! / 1000))
+              .clamp(0, double.infinity)
+              .round();
+    final rangeKm = car.energyType == 'electric'
+        ? electricRangeKm
+        : car.energyType == 'hybrid'
+        ? (electricRangeKm == null
+              ? fuelRangeKm
+              : fuelRangeKm == null
+              ? electricRangeKm
+              : electricRangeKm + fuelRangeKm)
+        : fuelRangeKm;
     final now = DateTime.now();
     final monthStart = DateTime(now.year, now.month);
     final monthTrips = (trips.valueOrNull ?? const <Trip>[])
@@ -154,6 +212,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   _VehicleShowcase(
                     vehicle: car,
                     motion: _carMotion,
+                    rangeKm: rangeKm,
+                    batteryPercent: batteryPermille == null
+                        ? null
+                        : (batteryPermille / 10).round(),
                     onTap: () => context.push('/vehicles'),
                   ),
                   const SizedBox(height: 26),
@@ -323,10 +385,14 @@ class _VehicleShowcase extends StatelessWidget {
   const _VehicleShowcase({
     required this.vehicle,
     required this.motion,
+    required this.rangeKm,
+    required this.batteryPercent,
     required this.onTap,
   });
   final Vehicle vehicle;
   final Animation<double> motion;
+  final int? rangeKm;
+  final int? batteryPercent;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
@@ -432,27 +498,25 @@ class _VehicleShowcase extends StatelessWidget {
                 ),
               ),
               Positioned(
-                left: 20,
-                bottom: 18,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                left: 18,
+                right: 18,
+                bottom: 14,
+                child: Row(
                   children: [
-                    Text(
-                      'KILOMÉTRAGE',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: .52),
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.5,
-                      ),
+                    _VehicleFact(
+                      label: 'KILOMÉTRAGE',
+                      value:
+                          '${NumberFormat('#,##0', 'fr_FR').format(vehicle.currentMileageMeters ~/ 1000)} km',
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${NumberFormat('#,##0', 'fr_FR').format(vehicle.currentMileageMeters ~/ 1000)} km',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    const Spacer(),
+                    _VehicleFact(
+                      label: batteryPercent != null
+                          ? 'BATTERIE · $batteryPercent %'
+                          : vehicle.energyType == 'electric' && rangeKm != null
+                          ? 'AUTONOMIE WLTP'
+                          : 'AUTONOMIE ESTIMÉE',
+                      value: rangeKm == null ? 'À renseigner' : '$rangeKm km',
+                      alignEnd: true,
                     ),
                   ],
                 ),
@@ -460,16 +524,21 @@ class _VehicleShowcase extends StatelessWidget {
               Positioned(
                 left: 0,
                 right: 0,
-                bottom: 20,
+                bottom: 44,
                 child: SizedBox(
                   height: 126,
                   child: AnimatedBuilder(
                     animation: motion,
-                    builder: (context, child) => Transform.translate(
-                      offset: Offset(0, math.sin(motion.value * math.pi) * -4),
-                      child: child,
-                    ),
-                    child: CustomPaint(painter: _CarPainter()),
+                    builder: (context, _) {
+                      final angle = (motion.value - .5) * .22;
+                      return Transform.translate(
+                        offset: Offset(
+                          0,
+                          math.sin(motion.value * math.pi) * -4,
+                        ),
+                        child: CustomPaint(painter: _CarPainter(angle: angle)),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -549,6 +618,40 @@ class _StatCard extends StatelessWidget {
         ),
       ],
     ),
+  );
+}
+
+class _VehicleFact extends StatelessWidget {
+  const _VehicleFact({
+    required this.label,
+    required this.value,
+    this.alignEnd = false,
+  });
+  final String label;
+  final String value;
+  final bool alignEnd;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: alignEnd
+        ? CrossAxisAlignment.end
+        : CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: TextStyle(
+          color: Colors.white.withValues(alpha: .52),
+          fontSize: 9,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 1.2,
+        ),
+      ),
+      const SizedBox(height: 3),
+      Text(
+        value,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+      ),
+    ],
   );
 }
 
@@ -762,99 +865,207 @@ class _FirstCarView extends StatelessWidget {
 }
 
 class _CarPainter extends CustomPainter {
+  const _CarPainter({required this.angle});
+  final double angle;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = size.width / 400;
-    canvas.save();
-    canvas.translate((size.width - 400 * scale) / 2, 0);
-    canvas.scale(scale, size.height / 126);
-    final glow = Paint()
-      ..color = _mint.withValues(alpha: .12)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18);
-    canvas.drawOval(const Rect.fromLTWH(55, 96, 290, 22), glow);
-    final shadow = Paint()..color = Colors.black.withValues(alpha: .55);
-    canvas.drawOval(const Rect.fromLTWH(65, 103, 270, 16), shadow);
-    final body = Paint()
-      ..shader = const LinearGradient(
-        colors: [Color(0xFFF0FBFA), Color(0xFF94B9C1)],
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-      ).createShader(const Rect.fromLTWH(0, 25, 400, 90));
-    final shape = Path()
-      ..moveTo(48, 91)
-      ..lineTo(69, 70)
-      ..quadraticBezierTo(83, 66, 94, 63)
-      ..lineTo(125, 35)
-      ..quadraticBezierTo(137, 25, 161, 25)
-      ..lineTo(261, 25)
-      ..quadraticBezierTo(280, 27, 297, 44)
-      ..lineTo(318, 67)
-      ..lineTo(345, 76)
-      ..quadraticBezierTo(357, 81, 360, 93)
-      ..lineTo(355, 102)
-      ..lineTo(45, 102)
-      ..close();
-    canvas.drawPath(shape, body);
-    final glass = Paint()..color = const Color(0xFF183142);
-    final windows = Path()
-      ..moveTo(104, 63)
-      ..lineTo(132, 38)
-      ..quadraticBezierTo(139, 33, 155, 33)
-      ..lineTo(198, 33)
-      ..lineTo(198, 63)
-      ..close()
-      ..moveTo(208, 33)
-      ..lineTo(259, 33)
-      ..quadraticBezierTo(271, 34, 283, 47)
-      ..lineTo(297, 63)
-      ..close();
-    canvas.drawPath(windows, glass);
-    final trim = Paint()
-      ..color = _aqua
-      ..strokeWidth = 2;
-    canvas.drawLine(const Offset(203, 33), const Offset(203, 65), trim);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(331, 82, 21, 8),
-        const Radius.circular(4),
+    final unit = math.min(size.width / 4.8, size.height / 2.4).toDouble();
+    final yaw = angle - .30;
+    const pitch = .46;
+    final cy = math.cos(yaw), sy = math.sin(yaw);
+    final cp = math.cos(pitch), sp = math.sin(pitch);
+    final camera = 5.2;
+    final center = Offset(size.width / 2, size.height * .76);
+    final transformed = <_Point3, _Point3>{};
+
+    _Point3 rotate(_Point3 point) => transformed.putIfAbsent(point, () {
+      final rx = point.x * cy + point.z * sy;
+      final rz = -point.x * sy + point.z * cy;
+      return _Point3(rx, point.y * cp - rz * sp, point.y * sp + rz * cp);
+    });
+
+    Offset project(_Point3 point) {
+      final p = rotate(point);
+      final perspective = camera / (camera - p.z);
+      return Offset(
+        center.dx + p.x * unit * perspective,
+        center.dy - p.y * unit * perspective,
+      );
+    }
+
+    Path polygon(List<_Point3> points) {
+      final path = Path()
+        ..moveTo(project(points.first).dx, project(points.first).dy);
+      for (final point in points.skip(1)) {
+        final offset = project(point);
+        path.lineTo(offset.dx, offset.dy);
+      }
+      return path..close();
+    }
+
+    const x = 1.58, z = .92, low = .20, high = .76;
+    final body = <List<_Point3>>[
+      [
+        const _Point3(-x, low, -z),
+        const _Point3(x, low, -z),
+        const _Point3(x, low, z),
+        const _Point3(-x, low, z),
+      ],
+      [
+        const _Point3(-x, low, -z),
+        const _Point3(-x, low, z),
+        const _Point3(-x, high, z * .76),
+        const _Point3(-x, high, -z * .76),
+      ],
+      [
+        const _Point3(x, low, -z),
+        const _Point3(x, high, -z * .76),
+        const _Point3(x, high, z * .76),
+        const _Point3(x, low, z),
+      ],
+      [
+        const _Point3(-x, low, -z),
+        const _Point3(-x, high, -z * .76),
+        const _Point3(x, high, -z * .76),
+        const _Point3(x, low, -z),
+      ],
+      [
+        const _Point3(-x, low, z),
+        const _Point3(x, low, z),
+        const _Point3(x, high, z * .76),
+        const _Point3(-x, high, z * .76),
+      ],
+      [
+        const _Point3(-1.04, high, -.54),
+        const _Point3(1.04, high, -.54),
+        const _Point3(.82, 1.18, -.35),
+        const _Point3(-.82, 1.18, -.35),
+      ],
+      [
+        const _Point3(-1.04, high, .54),
+        const _Point3(-.82, 1.18, .35),
+        const _Point3(.82, 1.18, .35),
+        const _Point3(1.04, high, .54),
+      ],
+      [
+        const _Point3(-1.04, high, -.54),
+        const _Point3(-.82, 1.18, -.35),
+        const _Point3(-.82, 1.18, .35),
+        const _Point3(-1.04, high, .54),
+      ],
+      [
+        const _Point3(1.04, high, -.54),
+        const _Point3(1.04, high, .54),
+        const _Point3(.82, 1.18, .35),
+        const _Point3(.82, 1.18, -.35),
+      ],
+      [
+        const _Point3(-.82, 1.18, -.35),
+        const _Point3(.82, 1.18, -.35),
+        const _Point3(.82, 1.18, .35),
+        const _Point3(-.82, 1.18, .35),
+      ],
+    ];
+    final orderedFaces = body.map((face) {
+      final depth =
+          face.map((point) => rotate(point).z).reduce((a, b) => a + b) /
+          face.length;
+      return (points: face, depth: depth);
+    }).toList()..sort((a, b) => a.depth.compareTo(b.depth));
+
+    final haze = Paint()
+      ..color = _mint.withValues(alpha: .13)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(center.dx, center.dy + 15),
+        width: unit * 3.9,
+        height: 15,
       ),
-      Paint()..color = const Color(0xFFFF826B),
+      haze,
     );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(56, 82, 17, 7),
-        const Radius.circular(4),
-      ),
-      Paint()..color = const Color(0xFFFFE6A0),
-    );
-    for (final x in [113.0, 293.0]) {
+    for (final wheel in [
+      const _Point3(-1.04, .20, -.58),
+      const _Point3(-1.04, .20, .58),
+      const _Point3(1.04, .20, -.58),
+      const _Point3(1.04, .20, .58),
+    ]) {
+      final point = project(wheel);
+      final radius = unit * .24 * camera / (camera - rotate(wheel).z);
       canvas.drawCircle(
-        Offset(x, 99),
-        23,
+        point,
+        radius,
         Paint()..color = const Color(0xFF07101A),
       );
       canvas.drawCircle(
-        Offset(x, 99),
-        13,
-        Paint()..color = const Color(0xFF698493),
+        point,
+        radius * .59,
+        Paint()..color = const Color(0xFF758A94),
       );
       canvas.drawCircle(
-        Offset(x, 99),
-        6,
+        point,
+        radius * .27,
         Paint()..color = const Color(0xFF172936),
       );
       canvas.drawCircle(
-        Offset(x, 99),
-        23,
+        point,
+        radius,
         Paint()
-          ..color = _aqua.withValues(alpha: .7)
+          ..color = _aqua.withValues(alpha: .55)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
+          ..strokeWidth = 1.2,
       );
     }
-    canvas.restore();
+    const faceColors = [
+      Color(0xFF637E89),
+      Color(0xFFC5DADC),
+      Color(0xFF819EA8),
+      Color(0xFFD8E9E8),
+      Color(0xFFA8C1C4),
+      Color(0xFF718C94),
+      Color(0xFF213A49),
+      Color(0xFF667E88),
+      Color(0xFF526D78),
+      Color(0xFFE9F4F2),
+    ];
+    for (var index = 0; index < orderedFaces.length; index++) {
+      canvas.drawPath(
+        polygon(orderedFaces[index].points),
+        Paint()..color = faceColors[index],
+      );
+    }
+    final glass = Paint()..color = const Color(0xFF163242);
+    canvas.drawPath(
+      polygon(const [
+        _Point3(-.91, .80, -.50),
+        _Point3(-.72, 1.11, -.33),
+        _Point3(-.08, 1.11, -.33),
+        _Point3(-.08, .80, -.50),
+      ]),
+      glass,
+    );
+    canvas.drawPath(
+      polygon(const [
+        _Point3(.08, .80, -.50),
+        _Point3(.08, 1.11, -.33),
+        _Point3(.72, 1.11, -.33),
+        _Point3(.91, .80, -.50),
+      ]),
+      Paint()..color = const Color(0xFF27495A),
+    );
+    final frontLight = project(const _Point3(-1.48, .48, .90));
+    final rearLight = project(const _Point3(1.48, .48, -.90));
+    canvas.drawCircle(frontLight, 3, Paint()..color = const Color(0xFFFFE6A0));
+    canvas.drawCircle(rearLight, 3, Paint()..color = const Color(0xFFFF826B));
   }
 
   @override
-  bool shouldRepaint(covariant _CarPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _CarPainter oldDelegate) =>
+      oldDelegate.angle != angle;
+}
+
+class _Point3 {
+  const _Point3(this.x, this.y, this.z);
+  final double x, y, z;
 }
