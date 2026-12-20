@@ -12,12 +12,14 @@ import '../features/statistics/presentation/statistics_screen.dart';
 import '../features/trips/presentation/trips_screen.dart';
 import '../features/profitability/presentation/profitability_screen.dart';
 import '../features/history/presentation/history_screen.dart';
+import '../features/backup/presentation/backup_screen.dart';
 import '../features/vehicles/presentation/vehicle_form_screen.dart';
 import '../features/vehicles/presentation/vehicles_screen.dart';
 
 final appRouter = GoRouter(
   initialLocation: '/',
   routes: [
+    GoRoute(path: '/backup', builder: (context, state) => const BackupScreen()),
     GoRoute(
       path: '/history',
       builder: (context, state) => const HistoryScreen(),

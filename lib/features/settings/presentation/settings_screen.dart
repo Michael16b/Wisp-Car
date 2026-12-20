@@ -34,9 +34,10 @@ class SettingsScreen extends StatelessWidget {
             subtitle: Text('Fiscal, entreprise ou manuel'),
           ),
           ListTile(
-            leading: Icon(Icons.backup_outlined),
-            title: Text('Sauvegarde'),
-            subtitle: Text('Export, import et restauration'),
+            leading: const Icon(Icons.backup_outlined),
+            title: const Text('Sauvegarde'),
+            subtitle: const Text('Export, import et restauration'),
+            onTap: () => context.push('/backup'),
           ),
         ],
       ),

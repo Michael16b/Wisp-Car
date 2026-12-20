@@ -49,6 +49,10 @@ flutter test
 - Phase 5 terminée : opérateurs, stations, tarification, recharges, carburants et moteurs énergétiques.
 - Phase 6 terminée : registre de fidélité, dépenses véhicule et trois indicateurs de rentabilité.
 - Phase 7 terminée : dashboard local, agrégats filtrables, statistiques énergétiques et historique unifié.
+- Phase 8 terminée : sauvegarde JSON versionnée, restauration confirmée, exports CSV et plateformes supplémentaires préparées.
+- CI GitHub Actions: analyse, formatage, tests, couverture, revue dépendances, builds Android/iOS/macOS/Windows/Linux/web et releases sur tag.
+
+Voir [docs/backup.md](docs/backup.md) et [docs/ci-cd.md](docs/ci-cd.md).
 - Phase 4 terminée : moteur IK testé, barèmes manuels, snapshots historiques et gestion locale des déplacements.
 - Phase 5 terminée : stations locales, recharges, pleins, tarifs configurables manuellement et calculs énergie/carburant testés.
 - Les données du tableau de bord restent locales et vides jusqu'à ce que l'utilisateur configure ses véhicules et opérations.
