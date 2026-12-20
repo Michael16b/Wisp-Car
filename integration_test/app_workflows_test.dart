@@ -54,7 +54,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.text('Barème kilométrique'));
-    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
     await tester.tap(find.text('Usage professionnel'));
     await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(find.text('Entreprise'));
