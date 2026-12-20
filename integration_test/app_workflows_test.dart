@@ -48,15 +48,12 @@ void main() {
       await SettingsRepository(database).getJson('theme_mode'),
       contains('light'),
     );
-    await tester.scrollUntilVisible(
-      find.text('Barème kilométrique'),
-      240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await Scrollable.ensureVisible(
-      tester.element(find.text('Barème kilométrique')),
-      alignment: 0.5,
-    );
+    final mileageTile = find.text('Barème kilométrique');
+    final mileageScrollPosition = Scrollable.of(
+      tester.element(mileageTile),
+    ).position;
+    mileageScrollPosition.jumpTo(mileageScrollPosition.pixels + 120);
+    await tester.pump();
     await tester.tap(find.text('Barème kilométrique'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     await tester.tap(find.text('Usage professionnel'));
