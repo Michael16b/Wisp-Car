@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/database/database_providers.dart';
+import '../../../core/database/repositories.dart';
 import '../../energy/presentation/energy_providers.dart';
 import '../../trips/presentation/trips_providers.dart';
 import '../../vehicles/presentation/vehicles_providers.dart';
@@ -32,6 +35,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1400),
     )..forward();
+    _loadCarViewPreference();
+  }
+
+  Future<void> _loadCarViewPreference() async {
+    final json = await SettingsRepository(
+      ref.read(appDatabaseProvider),
+    ).getJson('vehicle_visual_3d');
+    if (!mounted || json == null) return;
+    try {
+      final enabled = (jsonDecode(json) as Map<String, dynamic>)['enabled'];
+      if (enabled is bool) {
+        ref.read(vehicleVisual3dProvider.notifier).state = enabled;
+      }
+    } catch (_) {}
   }
 
   @override
@@ -43,6 +60,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   @override
   Widget build(BuildContext context) {
     final vehicles = ref.watch(activeVehiclesProvider);
+    final show3dVehicle = ref.watch(vehicleVisual3dProvider);
     final trips = ref.watch(tripsProvider);
     final charges = ref.watch(chargingSessionsProvider);
     final fuels = ref.watch(fuelSessionsProvider);
@@ -212,6 +230,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   _VehicleShowcase(
                     vehicle: car,
                     motion: _carMotion,
+                    show3d: show3dVehicle,
                     rangeKm: rangeKm,
                     batteryPercent: batteryPermille == null
                         ? null
@@ -385,12 +404,14 @@ class _VehicleShowcase extends StatelessWidget {
   const _VehicleShowcase({
     required this.vehicle,
     required this.motion,
+    required this.show3d,
     required this.rangeKm,
     required this.batteryPercent,
     required this.onTap,
   });
   final Vehicle vehicle;
   final Animation<double> motion;
+  final bool show3d;
   final int? rangeKm;
   final int? batteryPercent;
   final VoidCallback onTap;
@@ -527,19 +548,23 @@ class _VehicleShowcase extends StatelessWidget {
                 bottom: 44,
                 child: SizedBox(
                   height: 126,
-                  child: AnimatedBuilder(
-                    animation: motion,
-                    builder: (context, _) {
-                      final angle = (motion.value - .5) * .22;
-                      return Transform.translate(
-                        offset: Offset(
-                          0,
-                          math.sin(motion.value * math.pi) * -4,
-                        ),
-                        child: CustomPaint(painter: _CarPainter(angle: angle)),
-                      );
-                    },
-                  ),
+                  child: show3d
+                      ? AnimatedBuilder(
+                          animation: motion,
+                          builder: (context, _) {
+                            final angle = (motion.value - .5) * .22;
+                            return Transform.translate(
+                              offset: Offset(
+                                0,
+                                math.sin(motion.value * math.pi) * -4,
+                              ),
+                              child: CustomPaint(
+                                painter: _CarPainter(angle: angle),
+                              ),
+                            );
+                          },
+                        )
+                      : CustomPaint(painter: _CarPainter(angle: 0)),
                 ),
               ),
               Positioned(

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/theme/theme_provider.dart';
 import '../../../core/database/database_providers.dart';
 import '../../../core/database/repositories.dart';
+import '../../../features/vehicles/presentation/vehicles_providers.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -74,6 +75,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             : mode == 'Clair'
                             ? ThemeMode.light
                             : ThemeMode.system;
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    const Text('Affichage de la voiture'),
+                    const SizedBox(height: 8),
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(
+                          value: false,
+                          icon: Icon(Icons.image_outlined),
+                          label: Text('2D'),
+                        ),
+                        ButtonSegment(
+                          value: true,
+                          icon: Icon(Icons.view_in_ar_outlined),
+                          label: Text('Animée'),
+                        ),
+                      ],
+                      selected: {ref.watch(vehicleVisual3dProvider)},
+                      onSelectionChanged: (values) async {
+                        final enabled = values.first;
+                        ref.read(vehicleVisual3dProvider.notifier).state =
+                            enabled;
+                        await SettingsRepository(
+                          ref.read(appDatabaseProvider),
+                        ).setJson(
+                          'vehicle_visual_3d',
+                          jsonEncode({'enabled': enabled}),
+                        );
                       },
                     ),
                     const SizedBox(height: 12),

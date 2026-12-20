@@ -2,9 +2,12 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'dart:convert';
 import '../data/vehicle_catalog.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/database/database_providers.dart';
+import '../../../core/database/repositories.dart';
 import 'vehicles_providers.dart';
 
 class VehicleFormScreen extends ConsumerStatefulWidget {
@@ -36,6 +39,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
   late final TextEditingController _consumption;
   late final TextEditingController _tankCapacity;
   late String _energyType;
+  bool _show3d = true;
   bool _saving = false;
 
   @override
@@ -121,6 +125,10 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _saving = true);
+    ref.read(vehicleVisual3dProvider.notifier).state = _show3d;
+    await SettingsRepository(
+      ref.read(appDatabaseProvider),
+    ).setJson('vehicle_visual_3d', jsonEncode({'enabled': _show3d}));
     final repository = ref.read(vehicleRepositoryProvider);
     final mileageKm = double.tryParse(_mileage.text.trim().replaceComma()) ?? 0;
     final vehicle = widget.vehicle;
@@ -241,6 +249,29 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+              Text(
+                'Affichage de la voiture',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.image_outlined),
+                    label: Text('2D'),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.view_in_ar_outlined),
+                    label: Text('3D animée'),
+                  ),
+                ],
+                selected: {_show3d},
+                onSelectionChanged: (values) =>
+                    setState(() => _show3d = values.first),
+              ),
+              const SizedBox(height: 16),
             ],
             SegmentedButton<String>(
               segments: const [

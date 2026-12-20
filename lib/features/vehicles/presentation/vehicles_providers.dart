@@ -15,3 +15,5 @@ final activeVehiclesProvider = StreamProvider<List<Vehicle>>((ref) {
 final allVehiclesProvider = StreamProvider<List<Vehicle>>((ref) {
   return ref.watch(vehicleRepositoryProvider).watchAll(includeArchived: true);
 });
+
+final vehicleVisual3dProvider = StateProvider<bool>((ref) => true);
