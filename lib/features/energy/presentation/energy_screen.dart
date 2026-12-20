@@ -198,9 +198,9 @@ class EnergyScreen extends ConsumerWidget {
                                       ),
                                       Text(
                                         '${(entry.cents / 100).toStringAsFixed(2)} €',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelLarge,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.labelLarge,
                                       ),
                                     ],
                                   ),
