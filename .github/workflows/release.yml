@@ -1,6 +1,7 @@
 name: Release
 
 on:
+  workflow_dispatch:
   push:
     tags: ['v*']
 
@@ -27,6 +28,14 @@ jobs:
       - run: flutter build apk --release
       - name: Web artifact is not released until sqlite3 web support exists
         run: echo "Web release intentionally deferred"
+      - name: Upload release evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: wisp-car-release-evidence
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/screenshots
+          if-no-files-found: warn
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:

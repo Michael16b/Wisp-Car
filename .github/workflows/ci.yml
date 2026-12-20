@@ -28,6 +28,15 @@ jobs:
       - run: git diff --exit-code
       - run: flutter analyze
       - run: flutter test --coverage
+      - name: Generate README screenshots
+        run: flutter test integration_test/app_screenshots_test.dart
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wisp-car-screenshots
+          path: build/screenshots
+          if-no-files-found: warn
       - name: Upload coverage
         uses: actions/upload-artifact@v4
         with:
@@ -44,4 +53,9 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter pub outdated --exit-code=0
+      - run: flutter pub outdated --json > pub-outdated.json || true
+      - name: Upload dependency report
+        uses: actions/upload-artifact@v4
+        with:
+          name: pub-outdated-report
+          path: pub-outdated.json

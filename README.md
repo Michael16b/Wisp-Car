@@ -37,18 +37,18 @@ Aucune valeur fiscale, tarifaire ou de marque n'est inventée. Les données offi
 
 ### Captures de l'application
 
-Les captures suivantes seront chargées automatiquement dès qu'elles seront présentes dans `docs/assets/screenshots/`:
-
 <table>
   <tr>
     <td><img src="docs/assets/screenshots/dashboard-mobile.png" alt="Dashboard Wisp Car" width="280"></td>
     <td><img src="docs/assets/screenshots/trips-mobile.png" alt="Trajets Wisp Car" width="280"></td>
     <td><img src="docs/assets/screenshots/energy-mobile.png" alt="Énergie Wisp Car" width="280"></td>
+    <td><img src="docs/assets/screenshots/statistics-mobile.png" alt="Statistiques Wisp Car" width="280"></td>
   </tr>
   <tr>
     <td align="center"><b>Accueil</b></td>
     <td align="center"><b>Trajets</b></td>
     <td align="center"><b>Énergie</b></td>
+    <td align="center"><b>Statistiques</b></td>
   </tr>
 </table>
 
