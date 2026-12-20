@@ -53,6 +53,8 @@ void main() {
       energyType: 'electric',
       currentMileageMeters: 12340000,
       wltpRangeMeters: 410000,
+      hasLease: false,
+      leaseMonthlyPaymentCents: 0,
       archived: false,
       createdAt: now,
       updatedAt: now,

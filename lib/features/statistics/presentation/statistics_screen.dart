@@ -7,6 +7,8 @@ import '../../../core/preferences/tracking_units.dart';
 import '../../energy/presentation/energy_providers.dart';
 import '../../trips/presentation/trips_providers.dart';
 import '../../vehicles/presentation/vehicles_providers.dart';
+import '../../vehicles/domain/lease_cost_calculator.dart';
+import '../../loyalty/presentation/loyalty_providers.dart';
 
 class StatisticsScreen extends ConsumerStatefulWidget {
   const StatisticsScreen({super.key});
@@ -23,6 +25,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     final trips = ref.watch(tripsProvider);
     final charges = ref.watch(chargingSessionsProvider);
     final fuels = ref.watch(fuelSessionsProvider);
+    final expenses = ref.watch(vehicleExpensesProvider);
     final vehicles = ref.watch(activeVehiclesProvider);
     final units =
         ref.watch(trackingUnitsProvider).valueOrNull ?? const TrackingUnits();
@@ -30,6 +33,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       trips,
       charges,
       fuels,
+      expenses,
       vehicles,
     ].any((value) => value.isLoading && !value.hasValue)) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -37,6 +41,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     final allTrips = trips.valueOrNull ?? const <Trip>[];
     final allCharges = charges.valueOrNull ?? const <ChargingSession>[];
     final allFuels = fuels.valueOrNull ?? const <FuelSession>[];
+    final allExpenses = expenses.valueOrNull ?? const <VehicleExpense>[];
     final cars = vehicles.valueOrNull ?? const <Vehicle>[];
     final now = DateTime.now();
     final month = DateTime(now.year, now.month + _monthOffset);
@@ -69,6 +74,14 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               (_vehicleId == null || item.vehicleId == _vehicleId),
         )
         .toList();
+    final monthExpenses = allExpenses
+        .where(
+          (item) =>
+              !item.expenseDate.isBefore(start) &&
+              item.expenseDate.isBefore(end) &&
+              (_vehicleId == null || item.vehicleId == _vehicleId),
+        )
+        .toList();
     final km = units.fromKm(
       monthTrips.fold<int>(0, (sum, item) => sum + item.distanceMeters) / 1000,
     );
@@ -95,6 +108,94 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       monthCharges.fold<int>(0, (sum, item) => sum + (item.energyWh ?? 0)) /
           1000,
     );
+    const leaseCalculator = LeaseCostCalculator();
+    final reportCars = cars
+        .where((car) => _vehicleId == null || car.id == _vehicleId)
+        .toList();
+    final monthlyLeaseByVehicle = <String, int>{};
+    for (final car in reportCars) {
+      final rent = leaseCalculator.monthlyRentCents(
+        hasLease: car.hasLease,
+        rentCents: car.leaseMonthlyPaymentCents,
+        vehicleCreatedAt: car.createdAt,
+        month: month,
+        contractEndDate: car.leaseContractEndDate,
+      );
+      if (rent > 0) monthlyLeaseByVehicle[car.id] = rent;
+    }
+    final actualLeaseByVehicle = <String, int>{};
+    for (final expense in monthExpenses.where(
+      (item) => item.expenseType == 'lease',
+    )) {
+      actualLeaseByVehicle.update(
+        expense.vehicleId,
+        (value) => value + expense.amountCents,
+        ifAbsent: () => expense.amountCents,
+      );
+    }
+    // Prefer a payment recorded for the month over the planned monthly amount.
+    monthlyLeaseByVehicle.addAll(actualLeaseByVehicle);
+    final actualPenaltyByVehicle = <String, int>{};
+    for (final expense in monthExpenses.where(
+      (item) => item.expenseType == 'mileage_penalty',
+    )) {
+      actualPenaltyByVehicle.update(
+        expense.vehicleId,
+        (value) => value + expense.amountCents,
+        ifAbsent: () => expense.amountCents,
+      );
+    }
+    final estimatedPenaltyByVehicle = <String, int>{};
+    final nowMonth = DateTime(now.year, now.month);
+    final isSelectedCurrentMonth =
+        month.year == now.year && month.month == now.month;
+    for (final car in reportCars.where((item) => item.hasLease)) {
+      final endDate = car.leaseContractEndDate;
+      final deadlineReached = endDate != null && !endDate.isAfter(now);
+      final deadlineMonth =
+          endDate != null && DateTime(endDate.year, endDate.month) == nowMonth;
+      final mileageReached =
+          car.leaseMileageLimitMeters != null &&
+          car.currentMileageMeters > car.leaseMileageLimitMeters!;
+      final triggerReached =
+          deadlineReached && deadlineMonth ||
+          mileageReached && isSelectedCurrentMonth;
+      final estimate = leaseCalculator.estimatedMileagePenaltyCents(
+        currentMileageMeters: car.currentMileageMeters,
+        contractMileageLimitMeters: car.leaseMileageLimitMeters,
+        penaltyCentsPerKm: car.leasePenaltyCentsPerKm,
+        triggerReached: triggerReached,
+      );
+      final actual = actualPenaltyByVehicle[car.id] ?? 0;
+      if (estimate > actual) {
+        estimatedPenaltyByVehicle[car.id] = estimate - actual;
+      }
+    }
+    final monthlyLeaseCents = monthlyLeaseByVehicle.values.fold<int>(
+      0,
+      (sum, amount) => sum + amount,
+    );
+    final monthlyPenaltyCents = actualPenaltyByVehicle.values.fold<int>(
+      0,
+      (sum, amount) => sum + amount,
+    );
+    final estimatedPenaltyCents = estimatedPenaltyByVehicle.values.fold<int>(
+      0,
+      (sum, amount) => sum + amount,
+    );
+    final otherVehicleCostsCents = monthExpenses
+        .where(
+          (item) =>
+              item.expenseType != 'lease' &&
+              item.expenseType != 'mileage_penalty',
+        )
+        .fold<int>(0, (sum, item) => sum + item.amountCents);
+    final contractCostsCents =
+        monthlyLeaseCents +
+        monthlyPenaltyCents +
+        estimatedPenaltyCents +
+        otherVehicleCostsCents;
+    final netMileageCents = calculatedCents - contractCostsCents;
     final entries = <_MonthlyEntry>[
       ...monthTrips.map(
         (trip) => _MonthlyEntry(
@@ -137,7 +238,100 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
           details: 'Payé : ${(fuel.totalPaidCents / 100).toStringAsFixed(2)} €',
         ),
       ),
-    ]..sort((a, b) => b.date.compareTo(a.date));
+    ];
+    for (final car in reportCars) {
+      final rent = monthlyLeaseByVehicle[car.id] ?? 0;
+      if (rent > 0 && !actualLeaseByVehicle.containsKey(car.id)) {
+        entries.add(
+          _MonthlyEntry(
+            date: start,
+            title: 'Loyer LOA / LLD · ${car.name}',
+            subtitle: 'Mensualité prévue',
+            icon: Icons.receipt_long_outlined,
+            accent: const Color(0xFFFFC56E),
+            paidCents: rent,
+            earnedCents: 0,
+            details:
+                'Loyer mensuel configuré : ${(rent / 100).toStringAsFixed(2)} €',
+          ),
+        );
+      }
+      final actualPenalty = actualPenaltyByVehicle[car.id] ?? 0;
+      final estimatedPenalty = estimatedPenaltyByVehicle[car.id] ?? 0;
+      if (actualPenalty > 0) {
+        entries.add(
+          _MonthlyEntry(
+            date: start,
+            title: 'Pénalité kilométrique · ${car.name}',
+            subtitle: 'Montant enregistré',
+            icon: Icons.speed_rounded,
+            accent: const Color(0xFFF87171),
+            paidCents: actualPenalty,
+            earnedCents: 0,
+            details:
+                'Pénalité payée ou saisie : ${(actualPenalty / 100).toStringAsFixed(2)} €',
+          ),
+        );
+      }
+      if (estimatedPenalty > 0) {
+        entries.add(
+          _MonthlyEntry(
+            date: start,
+            title: 'Dépassement kilométrique estimé · ${car.name}',
+            subtitle: 'Estimation selon le contrat et le kilométrage actuel',
+            icon: Icons.warning_amber_rounded,
+            accent: const Color(0xFFF87171),
+            paidCents: estimatedPenalty,
+            earnedCents: 0,
+            details:
+                'Estimation indicative restante : ${(estimatedPenalty / 100).toStringAsFixed(2)} €. Elle sera remplacée par le montant réellement facturé si vous l’enregistrez.',
+          ),
+        );
+      }
+    }
+    for (final expense in monthExpenses.where(
+      (item) => item.expenseType == 'other',
+    )) {
+      final car = reportCars
+          .where((item) => item.id == expense.vehicleId)
+          .firstOrNull;
+      entries.add(
+        _MonthlyEntry(
+          date: expense.expenseDate,
+          title: expense.description?.isNotEmpty == true
+              ? expense.description!
+              : 'Autre coût véhicule',
+          subtitle: car?.name ?? 'Dépense véhicule',
+          icon: Icons.receipt_outlined,
+          accent: const Color(0xFFBBA6FF),
+          paidCents: expense.amountCents,
+          earnedCents: 0,
+          details:
+              'Dépense enregistrée : ${(expense.amountCents / 100).toStringAsFixed(2)} €',
+        ),
+      );
+    }
+    for (final expense in monthExpenses.where(
+      (item) => item.expenseType == 'lease',
+    )) {
+      final car = reportCars
+          .where((item) => item.id == expense.vehicleId)
+          .firstOrNull;
+      entries.add(
+        _MonthlyEntry(
+          date: expense.expenseDate,
+          title: 'Loyer LOA / LLD',
+          subtitle: car?.name ?? 'Dépense véhicule',
+          icon: Icons.receipt_long_outlined,
+          accent: const Color(0xFFFFC56E),
+          paidCents: expense.amountCents,
+          earnedCents: 0,
+          details:
+              '${expense.description?.isNotEmpty == true ? '${expense.description}\n' : ''}Loyer enregistré : ${(expense.amountCents / 100).toStringAsFixed(2)} €',
+        ),
+      );
+    }
+    entries.sort((a, b) => b.date.compareTo(a.date));
 
     return Scaffold(
       appBar: AppBar(title: const Text('Votre activité')),
@@ -234,7 +428,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                   color: const Color(0xFF65D7EA),
                 ),
                 _MetricCard(
-                  label: 'INDEMNITÉ',
+                  label: 'IK BRUTES',
                   value: '${(calculatedCents / 100).toStringAsFixed(2)} €',
                   icon: Icons.calculate_outlined,
                   color: const Color(0xFF7BE1BC),
@@ -251,6 +445,14 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                   icon: Icons.bolt_rounded,
                   color: const Color(0xFFBBA6FF),
                 ),
+                _MetricCard(
+                  label: 'IK NETTES',
+                  value: '${(netMileageCents / 100).toStringAsFixed(2)} €',
+                  icon: Icons.account_balance_wallet_outlined,
+                  color: netMileageCents < 0
+                      ? const Color(0xFFF87171)
+                      : const Color(0xFF61D8C3),
+                ),
               ];
               return GridView.count(
                 shrinkWrap: true,
@@ -262,6 +464,45 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                 children: cards,
               );
             },
+          ),
+          const SizedBox(height: 14),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  const CircleAvatar(
+                    backgroundColor: Color(0x1AFFC56E),
+                    child: Icon(
+                      Icons.receipt_long_outlined,
+                      color: Color(0xFFFFC56E),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Coûts véhicule déduits des IK',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Loyers ${(monthlyLeaseCents / 100).toStringAsFixed(2)} € · Pénalités ${(monthlyPenaltyCents / 100).toStringAsFixed(2)} € payées + ${(estimatedPenaltyCents / 100).toStringAsFixed(2)} € estimées${otherVehicleCostsCents > 0 ? ' · Autres ${(otherVehicleCostsCents / 100).toStringAsFixed(2)} €' : ''}',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'IK nettes : indemnités calculées moins les coûts de ce mois.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: 14),
           Card(

@@ -138,6 +138,40 @@ void main() {
     );
     await tester.tap(find.text('Continuer'));
     await tester.pump(const Duration(milliseconds: 450));
+    await tester.ensureVisible(find.text('LOA, loyer et kilométrage'));
+    await tester.tap(find.text('LOA, loyer et kilométrage'));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.ensureVisible(find.text('Véhicule en LOA / LLD'));
+    await tester.tap(find.text('Véhicule en LOA / LLD'));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.ensureVisible(
+      find.widgetWithText(TextFormField, 'Kilométrage actuel (km)'),
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Kilométrage actuel (km)'),
+      '60250',
+    );
+    await tester.ensureVisible(
+      find.widgetWithText(TextFormField, 'Loyer mensuel (€)'),
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Loyer mensuel (€)'),
+      '459',
+    );
+    await tester.ensureVisible(
+      find.widgetWithText(TextFormField, 'Kilométrage prévu au contrat'),
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Kilométrage prévu au contrat'),
+      '60000',
+    );
+    await tester.ensureVisible(
+      find.widgetWithText(TextFormField, 'Pénalité par km dépassé (€ / km)'),
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Pénalité par km dépassé (€ / km)'),
+      '1.20',
+    );
     await tester.scrollUntilVisible(
       find.text('Continuer'),
       240,
@@ -157,6 +191,12 @@ void main() {
     await tester.tap(find.text('Créer le véhicule'));
     await tester.pump(const Duration(milliseconds: 450));
     expect((await VehicleRepository(database).watchAll().first), hasLength(2));
+    final leasedVehicle = (await VehicleRepository(database).watchAll().first)
+        .singleWhere((vehicle) => vehicle.name == 'Renault Megane E-Tech');
+    expect(leasedVehicle.hasLease, isTrue);
+    expect(leasedVehicle.leaseMonthlyPaymentCents, 45900);
+    expect(leasedVehicle.leaseMileageLimitMeters, 60000000);
+    expect(leasedVehicle.leasePenaltyCentsPerKm, 120);
 
     await tester.tap(find.text('Trajets').last);
     await tester.pump(const Duration(milliseconds: 450));
@@ -268,6 +308,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Votre activité'), findsOneWidget);
     expect(find.text('60 km'), findsOneWidget);
+    expect(find.text('-726.00 €'), findsOneWidget);
+    expect(find.textContaining('Loyers 459.00 €'), findsOneWidget);
 
     // Trip deletion is available from the same recent-activity list and
     // removes the record from storage after confirmation.
@@ -323,8 +365,9 @@ void main() {
     await tester.tap(find.text('Archiver le véhicule'));
     await tester.pump(const Duration(milliseconds: 450));
     expect(
-      (await VehicleRepository(database).watchAll().first)
-          .where((vehicle) => vehicle.archived),
+      (await VehicleRepository(
+        database,
+      ).watchAll().first).where((vehicle) => vehicle.archived),
       hasLength(1),
     );
     await tester.tap(find.byTooltip('Actions véhicule').first);
@@ -332,8 +375,9 @@ void main() {
     await tester.tap(find.text('Restaurer du garage'));
     await tester.pump(const Duration(milliseconds: 450));
     expect(
-      (await VehicleRepository(database).watchAll().first)
-          .where((vehicle) => vehicle.archived),
+      (await VehicleRepository(
+        database,
+      ).watchAll().first).where((vehicle) => vehicle.archived),
       isEmpty,
     );
 
@@ -349,8 +393,9 @@ void main() {
     await tester.tap(find.text('Enregistrer').last);
     await tester.pump(const Duration(milliseconds: 450));
     expect(
-      (await VehicleRepository(database).watchAll().first)
-          .any((vehicle) => vehicle.name == 'Renault Megane de test'),
+      (await VehicleRepository(database).watchAll().first).any(
+        (vehicle) => vehicle.name == 'Renault Megane de test',
+      ),
       isTrue,
     );
     await tester.tap(find.byTooltip('Actions véhicule').first);

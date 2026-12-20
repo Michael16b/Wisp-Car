@@ -47,7 +47,12 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
   late final TextEditingController _brandSearch;
   late final TextEditingController _previousKm;
   late final TextEditingController _companyRate;
+  late final TextEditingController _leaseRent;
+  late final TextEditingController _leaseLimitKm;
+  late final TextEditingController _leasePenaltyRate;
   late String _energyType;
+  late bool _hasLease;
+  DateTime? _leaseContractEndDate;
   String _mileageScale = 'fiscal';
   bool _professionalUse = false;
   bool _resetMileageEachYear = true;
@@ -114,6 +119,23 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     _brandSearch = TextEditingController();
     _previousKm = TextEditingController();
     _companyRate = TextEditingController(text: '0,60');
+    _leaseRent = TextEditingController(
+      text: vehicle == null || vehicle.leaseMonthlyPaymentCents == 0
+          ? ''
+          : (vehicle.leaseMonthlyPaymentCents / 100).toStringAsFixed(2),
+    );
+    _leaseLimitKm = TextEditingController(
+      text: vehicle?.leaseMileageLimitMeters == null
+          ? ''
+          : (vehicle!.leaseMileageLimitMeters! / 1000).toStringAsFixed(0),
+    );
+    _leasePenaltyRate = TextEditingController(
+      text: vehicle?.leasePenaltyCentsPerKm == null
+          ? ''
+          : (vehicle!.leasePenaltyCentsPerKm! / 100).toStringAsFixed(2),
+    );
+    _hasLease = vehicle?.hasLease ?? false;
+    _leaseContractEndDate = vehicle?.leaseContractEndDate;
     _energyType = vehicle?.energyType ?? 'electric';
     final knownFiscalPower = _knownFiscalPower(_brand.text, _model.text);
     if (_fiscalPower.text.trim().isEmpty && knownFiscalPower != null) {
@@ -146,6 +168,9 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
       _brandSearch,
       _previousKm,
       _companyRate,
+      _leaseRent,
+      _leaseLimitKm,
+      _leasePenaltyRate,
     ]) {
       controller.dispose();
     }
@@ -164,6 +189,19 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
   int? _parseConsumption(String value) {
     final parsed = double.tryParse(value.trim().replaceComma());
     return parsed == null ? null : (parsed * 10).round();
+  }
+
+  Future<void> _pickLeaseEndDate() async {
+    final today = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate:
+          _leaseContractEndDate ?? DateTime(today.year + 1, today.month),
+      firstDate: DateTime(today.year - 20),
+      lastDate: DateTime(today.year + 30),
+      helpText: 'Fin du contrat',
+    );
+    if (picked != null) setState(() => _leaseContractEndDate = picked);
   }
 
   Future<void> _loadBrands() async {
@@ -393,6 +431,24 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
             : (_parseInt(_tankCapacity.text) ?? 0) * 1000,
       ),
       fuelType: Value(_energyType == 'thermal' ? 'unspecified' : null),
+      hasLease: Value(_hasLease),
+      leaseMonthlyPaymentCents: Value(
+        _hasLease
+            ? ((double.tryParse(_leaseRent.text.replaceComma()) ?? 0) * 100)
+                  .round()
+            : 0,
+      ),
+      leaseContractEndDate: Value(_hasLease ? _leaseContractEndDate : null),
+      leaseMileageLimitMeters: Value(
+        _hasLease ? (_parseInt(_leaseLimitKm.text) ?? 0) * 1000 : null,
+      ),
+      leasePenaltyCentsPerKm: Value(
+        _hasLease && _leasePenaltyRate.text.trim().isNotEmpty
+            ? ((double.tryParse(_leasePenaltyRate.text.replaceComma()) ?? 0) *
+                      100)
+                  .round()
+            : null,
+      ),
       updatedAt: Value(DateTime.now()),
     );
 
@@ -434,6 +490,25 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                 : (_parseInt(_tankCapacity.text) ?? 0) * 1000,
           ),
           fuelType: Value(_energyType == 'thermal' ? 'unspecified' : null),
+          hasLease: Value(_hasLease),
+          leaseMonthlyPaymentCents: Value(
+            _hasLease
+                ? ((double.tryParse(_leaseRent.text.replaceComma()) ?? 0) * 100)
+                      .round()
+                : 0,
+          ),
+          leaseContractEndDate: Value(_hasLease ? _leaseContractEndDate : null),
+          leaseMileageLimitMeters: Value(
+            _hasLease ? (_parseInt(_leaseLimitKm.text) ?? 0) * 1000 : null,
+          ),
+          leasePenaltyCentsPerKm: Value(
+            _hasLease && _leasePenaltyRate.text.trim().isNotEmpty
+                ? ((double.tryParse(_leasePenaltyRate.text.replaceComma()) ??
+                              0) *
+                          100)
+                      .round()
+                : null,
+          ),
         ),
       );
     } else {
@@ -855,6 +930,77 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                             : null;
                       },
                     ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Card(
+                child: ExpansionTile(
+                  leading: const Icon(Icons.receipt_long_outlined),
+                  title: const Text('LOA, loyer et kilométrage'),
+                  subtitle: Text(
+                    _hasLease
+                        ? 'Loyer et pénalité pris en compte dans le bilan mensuel'
+                        : 'Facultatif · activez si le véhicule est en LOA ou LLD',
+                  ),
+                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  children: [
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Véhicule en LOA / LLD'),
+                      subtitle: const Text(
+                        'Ajoute le loyer mensuel aux coûts du véhicule.',
+                      ),
+                      value: _hasLease,
+                      onChanged: (value) => setState(() => _hasLease = value),
+                    ),
+                    if (_hasLease) ...[
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: _leaseRent,
+                        decoration: const InputDecoration(
+                          labelText: 'Loyer mensuel (€)',
+                          prefixIcon: Icon(Icons.euro_rounded),
+                        ),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _pickLeaseEndDate,
+                        icon: const Icon(Icons.event_outlined),
+                        label: Text(
+                          _leaseContractEndDate == null
+                              ? 'Date de fin du contrat (facultative)'
+                              : 'Fin du contrat : ${_leaseContractEndDate!.day.toString().padLeft(2, '0')}/${_leaseContractEndDate!.month.toString().padLeft(2, '0')}/${_leaseContractEndDate!.year}',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _leaseLimitKm,
+                        decoration: const InputDecoration(
+                          labelText: 'Kilométrage prévu au contrat',
+                          helperText:
+                              'Kilométrage total autorisé à la restitution.',
+                          prefixIcon: Icon(Icons.speed_rounded),
+                        ),
+                        keyboardType: TextInputType.number,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _leasePenaltyRate,
+                        decoration: const InputDecoration(
+                          labelText: 'Pénalité par km dépassé (€ / km)',
+                          helperText:
+                              'Utilisée pour estimer le dépassement une fois le seuil atteint.',
+                          prefixIcon: Icon(Icons.warning_amber_rounded),
+                        ),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

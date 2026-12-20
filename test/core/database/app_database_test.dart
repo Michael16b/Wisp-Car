@@ -22,12 +22,22 @@ void main() {
         year: const Value(2024),
         energyType: 'electric',
         batteryUsableWh: const Value(44000),
+        hasLease: const Value(true),
+        leaseMonthlyPaymentCents: const Value(45900),
+        leaseContractEndDate: Value(DateTime(2028, 6, 30)),
+        leaseMileageLimitMeters: const Value(60000000),
+        leasePenaltyCentsPerKm: const Value(120),
       ),
     );
 
     var vehicles = await repository.getAll();
     expect(vehicles, hasLength(1));
     expect(vehicles.single.name, 'Citroën ë-C3');
+    expect(vehicles.single.hasLease, isTrue);
+    expect(vehicles.single.leaseMonthlyPaymentCents, 45900);
+    expect(vehicles.single.leaseContractEndDate, DateTime(2028, 6, 30));
+    expect(vehicles.single.leaseMileageLimitMeters, 60000000);
+    expect(vehicles.single.leasePenaltyCentsPerKm, 120);
 
     await repository.update(
       VehiclesCompanion(
@@ -46,6 +56,30 @@ void main() {
 
     await repository.deleteById('vehicle-electric');
     expect(await repository.getAll(), isEmpty);
+  });
+
+  test('upgrades a version 1 vehicle table without losing its row', () async {
+    final executor = NativeDatabase.memory(
+      setup: (database) {
+        database.execute(
+          'CREATE TABLE vehicles (id TEXT PRIMARY KEY, name TEXT NOT NULL, energy_type TEXT NOT NULL)',
+        );
+        database.execute(
+          "INSERT INTO vehicles (id, name, energy_type) VALUES ('old-car', 'Voiture existante', 'electric')",
+        );
+        database.execute('PRAGMA user_version = 1');
+      },
+    );
+    final database = AppDatabase(executor);
+    addTearDown(database.close);
+
+    final vehicle = await database.customSelect('''
+      SELECT id, name, has_lease, lease_monthly_payment_cents
+      FROM vehicles WHERE id = 'old-car'
+    ''').getSingle();
+    expect(vehicle.read<String>('name'), 'Voiture existante');
+    expect(vehicle.read<bool>('has_lease'), isFalse);
+    expect(vehicle.read<int>('lease_monthly_payment_cents'), 0);
   });
 
   test('stores settings and persists a vehicle after reopening', () async {

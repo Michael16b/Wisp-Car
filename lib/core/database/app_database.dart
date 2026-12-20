@@ -26,6 +26,12 @@ class Vehicles extends Table {
   IntColumn get batteryDegradationPermille => integer().nullable()();
   IntColumn get chargingLossPermille => integer().nullable()();
   RealColumn get temperatureReferenceCelsius => real().nullable()();
+  BoolColumn get hasLease => boolean().withDefault(const Constant(false))();
+  IntColumn get leaseMonthlyPaymentCents =>
+      integer().withDefault(const Constant(0))();
+  DateTimeColumn get leaseContractEndDate => dateTime().nullable()();
+  IntColumn get leaseMileageLimitMeters => integer().nullable()();
+  IntColumn get leasePenaltyCentsPerKm => integer().nullable()();
   BoolColumn get archived => boolean().withDefault(const Constant(false))();
   DateTimeColumn get serviceDate => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
@@ -341,7 +347,21 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (migrator) => migrator.createAll(),
+    onUpgrade: (migrator, from, to) async {
+      if (from < 2) {
+        await migrator.addColumn(vehicles, vehicles.hasLease);
+        await migrator.addColumn(vehicles, vehicles.leaseMonthlyPaymentCents);
+        await migrator.addColumn(vehicles, vehicles.leaseContractEndDate);
+        await migrator.addColumn(vehicles, vehicles.leaseMileageLimitMeters);
+        await migrator.addColumn(vehicles, vehicles.leasePenaltyCentsPerKm);
+      }
+    },
+  );
 
   static QueryExecutor _openConnection() {
     return LazyDatabase(() async {
