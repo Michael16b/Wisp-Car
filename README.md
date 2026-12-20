@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/assets/wisp-car-icon.png" alt="Wisp Car" width="160">
+  <img src="docs/assets/wisp-car-icon.svg" alt="Wisp Car" width="180">
 
   # Wisp Car
 
@@ -32,9 +32,25 @@ Aucune valeur fiscale, tarifaire ou de marque n'est inventée. Les données offi
 ## Aperçu
 
 <div align="center">
-  <img src="docs/assets/wisp-car-icon.png" alt="Icône officielle Wisp Car" width="220">
-  <p><i>Identité officielle de l'application. Les captures réelles d'interface seront ajoutées lors de la prochaine campagne de captures Android/iOS.</i></p>
+  <img src="docs/assets/wisp-car-logo.svg" alt="Logo officiel Wisp Car" width="760">
 </div>
+
+### Captures de l'application
+
+Les captures suivantes seront chargées automatiquement dès qu'elles seront présentes dans `docs/assets/screenshots/`:
+
+<table>
+  <tr>
+    <td><img src="docs/assets/screenshots/dashboard-mobile.png" alt="Dashboard Wisp Car" width="280"></td>
+    <td><img src="docs/assets/screenshots/trips-mobile.png" alt="Trajets Wisp Car" width="280"></td>
+    <td><img src="docs/assets/screenshots/energy-mobile.png" alt="Énergie Wisp Car" width="280"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Accueil</b></td>
+    <td align="center"><b>Trajets</b></td>
+    <td align="center"><b>Énergie</b></td>
+  </tr>
+</table>
 
 ## Fonctionnalités
 

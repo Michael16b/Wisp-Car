@@ -33,7 +33,11 @@ class ChargingCalculator {
 
   ChargingCalculationResult calculate(ChargingCalculationInput input) {
     if (input.energyWh < 0) {
-      throw ArgumentError.value(input.energyWh, 'energyWh', 'Doit être positive ou nulle');
+      throw ArgumentError.value(
+        input.energyWh,
+        'energyWh',
+        'Doit être positive ou nulle',
+      );
     }
 
     final energyCostCents = _roundHalfUp(
@@ -60,7 +64,10 @@ class ChargingCalculator {
     required int startPermille,
     required int endPermille,
   }) {
-    if (usableBatteryWh < 0 || startPermille < 0 || endPermille < startPermille || endPermille > 1000) {
+    if (usableBatteryWh < 0 ||
+        startPermille < 0 ||
+        endPermille < startPermille ||
+        endPermille > 1000) {
       throw ArgumentError('Niveaux de batterie invalides');
     }
     return usableBatteryWh * (endPermille - startPermille) ~/ 1000;

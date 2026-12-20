@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="Wisp Car">
+  <defs>
+    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#55C8E8"/>
+      <stop offset="1" stop-color="#36D399"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="360" rx="48" fill="#0B1220"/>
+  <g transform="translate(62 62)">
+    <rect x="0" y="0" width="236" height="236" rx="56" fill="#151F30" stroke="#273449" stroke-width="4"/>
+    <path d="M58 166c26-66 52-112 94-112 25 0 43 15 55 40" fill="none" stroke="url(#mark)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M55 166c34 28 72 42 125 36" fill="none" stroke="#F5F7FA" stroke-width="18" stroke-linecap="round"/>
+    <circle cx="50" cy="166" r="18" fill="#36D399"/>
+    <circle cx="180" cy="202" r="18" fill="#55C8E8"/>
+    <path d="M146 35h42v56h-42z" fill="#36D399" rx="8"/>
+  </g>
+  <text x="350" y="210" fill="#F5F7FA" font-family="Inter, Manrope, Arial, sans-serif" font-size="132" font-weight="750" letter-spacing="0">Wisp</text>
+  <text x="680" y="210" fill="#36D399" font-family="Inter, Manrope, Arial, sans-serif" font-size="132" font-weight="750" letter-spacing="0">Car</text>
+  <text x="354" y="260" fill="#A7B2C4" font-family="Inter, Manrope, Arial, sans-serif" font-size="30" font-weight="600" letter-spacing="1">Conduire mieux. Comptabiliser juste.</text>
+</svg>

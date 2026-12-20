@@ -20,7 +20,11 @@ class FuelCalculator {
       throw ArgumentError('Quantité ou tarif invalide');
     }
     if (distanceMeters < 0) {
-      throw ArgumentError.value(distanceMeters, 'distanceMeters', 'Doit être positive ou nulle');
+      throw ArgumentError.value(
+        distanceMeters,
+        'distanceMeters',
+        'Doit être positive ou nulle',
+      );
     }
 
     final totalNumerator = quantityMl * unitPriceMicroEurosPerLiter;

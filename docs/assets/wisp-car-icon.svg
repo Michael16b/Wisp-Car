@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Wisp Car icon">
+  <defs>
+    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#55C8E8"/>
+      <stop offset="1" stop-color="#36D399"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#0B1220"/>
+  <rect x="54" y="54" width="404" height="404" rx="92" fill="#151F30" stroke="#273449" stroke-width="8"/>
+  <path d="M128 342c52-132 106-222 196-222 48 0 82 30 108 82" fill="none" stroke="url(#mark)" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M126 342c65 50 146 82 246 68" fill="none" stroke="#F5F7FA" stroke-width="34" stroke-linecap="round"/>
+  <circle cx="116" cy="342" r="34" fill="#36D399"/>
+  <circle cx="372" cy="410" r="34" fill="#55C8E8"/>
+  <rect x="292" y="70" width="82" height="112" rx="20" fill="#36D399"/>
+  <rect x="314" y="92" width="38" height="68" rx="10" fill="#151F30"/>
+</svg>
