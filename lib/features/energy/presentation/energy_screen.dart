@@ -177,6 +177,12 @@ class EnergyScreen extends ConsumerWidget {
                                   await ref
                                       .read(chargingRepositoryProvider)
                                       .deleteById(entry.id);
+                                  await ref
+                                      .read(loyaltyRepositoryProvider)
+                                      .deleteTransactionsForSource(
+                                        'charging',
+                                        entry.id,
+                                      );
                                 }
                               },
                               itemBuilder: (_) => [

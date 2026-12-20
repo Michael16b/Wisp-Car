@@ -232,5 +232,16 @@ void main() {
       await LoyaltyRepository(database).watchTransactions().first,
       hasLength(1),
     );
+    await tester.tap(find.byTooltip('Actions sur cette opération').last);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Supprimer').last);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Supprimer').last);
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(await ChargingRepository(database).watchAll().first, isEmpty);
+    expect(
+      await LoyaltyRepository(database).watchTransactions().first,
+      isEmpty,
+    );
   });
 }

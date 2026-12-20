@@ -27,6 +27,15 @@ class LoyaltyRepository {
     return database.into(database.loyaltyTransactions).insert(companion);
   }
 
+  Future<int> deleteTransactionsForSource(String sourceType, String sourceId) {
+    return (database.delete(database.loyaltyTransactions)..where(
+          (table) =>
+              table.sourceType.equals(sourceType) &
+              table.sourceId.equals(sourceId),
+        ))
+        .go();
+  }
+
   Future<int> insertExpense(VehicleExpensesCompanion companion) {
     return database.into(database.vehicleExpenses).insert(companion);
   }
