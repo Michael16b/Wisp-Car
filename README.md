@@ -1,0 +1,48 @@
+# Wisp Car
+
+Application mobile offline-first de gestion des indemnités kilométriques, dépenses automobiles, recharges, carburants, fidélité et rentabilité.
+
+## Technologies
+
+- Flutter et Dart
+- Riverpod
+- go_router
+- Drift / SQLite
+- fl_chart
+- Freezed et json_serializable
+
+## Prérequis
+
+- Flutter 3.35 ou compatible
+- Dart 3.9 ou compatible
+- Android SDK
+- macOS/Xcode pour iOS
+
+## Installation
+
+```bash
+flutter pub get
+flutter run
+```
+
+## Qualité
+
+```bash
+flutter analyze
+flutter test
+```
+
+## Structure
+
+- `lib/app` : application, thèmes et navigation
+- `lib/core` : utilitaires, types financiers et composants
+- `lib/features` : modules fonctionnels
+- `lib/integrations` : adaptateurs externes futurs
+- `docs` : architecture et règles produit
+
+## État d'avancement
+
+- Phase 1 terminée : projet Android/iOS, dépendances, thèmes clair/sombre, navigation à cinq entrées et documentation initiale.
+- Les données du tableau de bord restent locales et vides jusqu'à ce que l'utilisateur configure ses véhicules et opérations.
+
+Voir [docs/roadmap.md](docs/roadmap.md).
