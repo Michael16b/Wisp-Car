@@ -183,6 +183,24 @@ void main() {
     expect(savedTrips, hasLength(1));
     expect(savedTrips.single.mileageAmountCents, 2310);
 
+    // A saved trip can be edited from the activity list, and its mileage
+    // allowance is recalculated from the updated distance.
+    await tester.ensureVisible(find.text('Déplacement'));
+    await tester.tap(find.byType(PopupMenuButton<String>).last);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Modifier').last);
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Distance aller (km)'),
+      '60',
+    );
+    await tester.ensureVisible(find.text('Enregistrer le trajet'));
+    await tester.tap(find.text('Enregistrer le trajet'));
+    await tester.pump(const Duration(milliseconds: 450));
+    final editedTrip = (await TripRepository(database).watchAll().first).single;
+    expect(editedTrip.distanceMeters, 60000);
+    expect(editedTrip.mileageAmountCents, 3300);
+
     await tester.tap(find.text('Ajouter').first);
     await tester.pump(const Duration(milliseconds: 450));
     await tester.tap(find.text('Choisir une borne'));
@@ -241,6 +259,67 @@ void main() {
     expect(await ChargingRepository(database).watchAll().first, isEmpty);
     expect(
       await LoyaltyRepository(database).watchTransactions().first,
+      isEmpty,
+    );
+
+    // Monthly statistics reflect saved activity. Tracking units are persisted
+    // and used by later reports and entry forms.
+    await tester.tap(find.text('Statistiques').last);
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.text('Votre activité'), findsOneWidget);
+    expect(find.text('60 km'), findsOneWidget);
+    await tester.tap(find.text('Réglages').last);
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.scrollUntilVisible(
+      find.text('Devise et unités'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Devise et unités'));
+    await tester.pump(const Duration(milliseconds: 450));
+    final distanceUnits = find.byType(DropdownButtonFormField<String>).first;
+    await tester.tap(distanceUnits);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Miles (mi)').last);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Enregistrer les unités'));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(
+      await SettingsRepository(database).getJson('tracking_units'),
+      contains('mi'),
+    );
+    await tester.pageBack();
+    await tester.pump(const Duration(milliseconds: 450));
+
+    // Garage design and compact layouts both render, and archive/restore/delete
+    // actions update the actual vehicle records.
+    await tester.scrollUntilVisible(
+      find.text('Mes véhicules'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Mes véhicules'));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.text('Design'), findsOneWidget);
+    await tester.tap(find.text('Compact'));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('Renault Megane E-Tech'), findsOneWidget);
+    await tester.tap(find.byTooltip('Actions véhicule').first);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Archiver le véhicule'));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(
+      (await VehicleRepository(database).watchAll().first)
+          .where((vehicle) => vehicle.archived),
+      hasLength(1),
+    );
+    await tester.tap(find.byTooltip('Actions véhicule').first);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Restaurer du garage'));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(
+      (await VehicleRepository(database).watchAll().first)
+          .where((vehicle) => vehicle.archived),
       isEmpty,
     );
   });
