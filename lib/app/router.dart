@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 
 import '../core/database/app_database.dart';
 
+import '../features/trips/presentation/trip_form_screen.dart';
+
 import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/energy/presentation/energy_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
@@ -14,6 +16,18 @@ import '../features/vehicles/presentation/vehicles_screen.dart';
 final appRouter = GoRouter(
   initialLocation: '/',
   routes: [
+    GoRoute(
+      path: '/trips/new',
+      builder: (context, state) => const TripFormScreen(),
+    ),
+    GoRoute(
+      path: '/trips/:id/edit',
+      builder: (context, state) {
+        final trip = state.extra;
+        if (trip is! Trip) return const TripsScreen();
+        return TripFormScreen(trip: trip);
+      },
+    ),
     GoRoute(
       path: '/vehicles',
       builder: (context, state) => const VehiclesScreen(),
