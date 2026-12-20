@@ -1,24 +1,119 @@
-# Wisp Car
+<div align="center">
+  <img src="docs/assets/wisp-car-icon.png" alt="Wisp Car" width="160">
 
-Application mobile offline-first de gestion des indemnités kilométriques, dépenses automobiles, recharges, carburants, fidélité et rentabilité.
+  # Wisp Car
 
-## Technologies
+  **Pilotez vos coûts. Mesurez vos revenus. Comprenez vraiment votre voiture.**
 
-- Flutter et Dart
-- Riverpod
-- go_router
-- Drift / SQLite
-- fl_chart
-- Freezed et json_serializable
+  Application mobile offline-first dédiée aux indemnités kilométriques, aux dépenses automobiles, à l'énergie, aux cagnottes fidélité et à la rentabilité réelle des déplacements.
 
-## Prérequis
+  [![CI](https://github.com/Michael16b/Wisp-Car/actions/workflows/ci.yml/badge.svg)](https://github.com/Michael16b/Wisp-Car/actions/workflows/ci.yml)
+  [![Multi-platform builds](https://github.com/Michael16b/Wisp-Car/actions/workflows/build.yml/badge.svg)](https://github.com/Michael16b/Wisp-Car/actions/workflows/build.yml)
+  [![License](https://img.shields.io/badge/license-MIT-36D399)](LICENSE)
+  [![Platform](https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20Desktop%20%7C%20Web-55C8E8)](#plateformes)
+</div>
 
-- Flutter 3.35 ou compatible
-- Dart 3.9 ou compatible
-- Android SDK
-- macOS/Xcode pour iOS
+---
+
+## Pourquoi Wisp Car
+
+Wisp Car centralise les informations nécessaires pour répondre à une question simple mais difficile à calculer: **mon véhicule professionnel me rapporte-t-il réellement de l'argent ?**
+
+L'application distingue clairement:
+
+- les indemnités calculées;
+- les remboursements réellement encaissés;
+- les dépenses payées;
+- les avantages fidélité acquis;
+- la rentabilité économique complète du véhicule.
+
+Aucune valeur fiscale, tarifaire ou de marque n'est inventée. Les données officielles doivent être importées ou saisies avec leur date de validité.
+
+## Aperçu
+
+<div align="center">
+  <img src="docs/assets/wisp-car-icon.png" alt="Icône officielle Wisp Car" width="220">
+  <p><i>Identité officielle de l'application. Les captures réelles d'interface seront ajoutées lors de la prochaine campagne de captures Android/iOS.</i></p>
+</div>
+
+## Fonctionnalités
+
+| Domaine | Fonctionnalités disponibles |
+|---|---|
+| Véhicules | Multi-véhicules, électrique/thermique/hybride, archivage, restauration, caractéristiques batterie/réservoir |
+| Indemnités | Modes manuel, entreprise et fiscal préparé, tranches, plafonds, arrondis et snapshots historiques |
+| Déplacements | Création, modification, suppression, duplication préparée, filtres et historique détaillé |
+| Énergie | Recharges, pleins, stations, tarifs manuels, coût au kWh, coût aux 100 km |
+| Fidélité | Gains, utilisations, expirations, corrections, solde disponible et valeur économique |
+| Rentabilité | Trésorerie, économique nette et coût économique complet |
+| Statistiques | Agrégats par période, filtre véhicule, consommation, kilométrage, dépenses et cagnottes |
+| Sauvegarde | Export JSON complet, restauration validée avec confirmation, CSV trajets/dépenses/fidélité |
+| Offline | SQLite local, aucun compte obligatoire, aucun backend nécessaire |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI[Presentation] --> APP[Application / Providers]
+    APP --> DOMAIN[Domain Engines]
+    APP --> REPO[Repositories]
+    REPO --> DB[(SQLite / Drift)]
+    DOMAIN --> MONEY[Centimes / Micro-euros / Wh / mètres]
+```
+
+```text
+lib/
+├── app/                 Application, thème, routes
+├── core/                Base Drift, widgets, utilitaires
+├── features/            Modules fonctionnels
+│   ├── vehicles/
+│   ├── mileage/
+│   ├── trips/
+│   ├── charging/
+│   ├── fuel/
+│   ├── loyalty/
+│   ├── profitability/
+│   ├── statistics/
+│   ├── history/
+│   └── backup/
+└── integrations/        Adaptateurs externes futurs
+```
+
+Les moteurs financiers sont indépendants de Flutter et testables séparément.
+
+## Plateformes
+
+| Plateforme | État |
+|---|---|
+| Android | APK debug/profile/release construits localement |
+| iOS | Projet Xcode configuré; build signé Apple réservé au compte développeur |
+| macOS | Projet macOS ajouté; build GitHub Actions macOS prévu |
+| Windows | Projet desktop ajouté; build GitHub Actions Windows prévu |
+| Linux | Projet desktop ajouté; build GitHub Actions Linux prévu |
+| Web | Cible préparée; compilation web actuellement bloquée par les bindings natifs SQLite FFI |
+
+## Stack technique
+
+- **Flutter / Dart** — application mobile et desktop
+- **Riverpod** — état réactif
+- **go_router** — navigation
+- **Drift / SQLite** — persistance locale
+- **fl_chart** — graphiques prévus
+- **Freezed / json_serializable** — modèles lorsque nécessaire
+- **GitHub Actions** — CI, builds multi-plateformes et releases
 
 ## Installation
+
+### Prérequis
+
+- Flutter 3.35.3 ou version compatible
+- Dart 3.9.2 ou version compatible
+- Android SDK pour Android
+- Xcode pour iOS/macOS
+- Visual Studio C++ pour Windows desktop
+- Linux GTK/CMake pour Linux desktop
+
+### Lancement
 
 ```bash
 flutter pub get
@@ -30,31 +125,65 @@ flutter run
 ```bash
 flutter analyze
 flutter test
+flutter test --coverage
+flutter build apk --debug
+flutter build apk --profile
+flutter build apk --release
 ```
 
-## Structure
+Les tests actuels couvrent les IK, recharges, carburants, fidélité, rentabilité, véhicules, trajets, statistiques et sauvegardes.
 
-- `lib/app` : application, thèmes et navigation
-- `lib/core` : utilitaires, types financiers et composants
-- `lib/features` : modules fonctionnels
-- `lib/integrations` : adaptateurs externes futurs
-- `docs` : architecture et règles produit
+## Sauvegarde
 
-## État d'avancement
+- Format JSON versionné: `wisp-car-backup` version 1.
+- Validation avant restauration.
+- Confirmation obligatoire avant remplacement des données locales.
+- Exports CSV trajets, dépenses et fidélité.
+- Données enregistrées hors ligne dans SQLite.
 
-- Phase 1 terminée : projet Android/iOS, dépendances, thèmes clair/sombre, navigation à cinq entrées et documentation initiale.
-- Phase 2 terminée : schéma Drift version 1 avec les tables métier principales, repositories véhicules/settings et persistance SQLite testée.
-- Phase 3 terminée : création, modification, archivage, restauration et suppression des véhicules électriques, thermiques et hybrides, avec persistance locale.
-- Phase 4 terminée : moteur IK, snapshots historiques et gestion locale des déplacements.
-- Phase 5 terminée : opérateurs, stations, tarification, recharges, carburants et moteurs énergétiques.
-- Phase 6 terminée : registre de fidélité, dépenses véhicule et trois indicateurs de rentabilité.
-- Phase 7 terminée : dashboard local, agrégats filtrables, statistiques énergétiques et historique unifié.
-- Phase 8 terminée : sauvegarde JSON versionnée, restauration confirmée, exports CSV et plateformes supplémentaires préparées.
-- CI GitHub Actions: analyse, formatage, tests, couverture, revue dépendances, builds Android/iOS/macOS/Windows/Linux/web et releases sur tag.
+Voir [docs/backup.md](docs/backup.md).
 
-Voir [docs/backup.md](docs/backup.md) et [docs/ci-cd.md](docs/ci-cd.md).
-- Phase 4 terminée : moteur IK testé, barèmes manuels, snapshots historiques et gestion locale des déplacements.
-- Phase 5 terminée : stations locales, recharges, pleins, tarifs configurables manuellement et calculs énergie/carburant testés.
-- Les données du tableau de bord restent locales et vides jusqu'à ce que l'utilisateur configure ses véhicules et opérations.
+## CI/CD
 
-Voir [docs/roadmap.md](docs/roadmap.md).
+| Workflow | Déclenchement | Résultat |
+|---|---|---|
+| `ci.yml` | push / pull request | analyse, format, tests et couverture |
+| `build.yml` | manuel ou tag `v*` | artifacts Android, iOS, macOS, Windows, Linux et web |
+| `release.yml` | tag `v*` | release GitHub avec APK et archive web |
+| `dependency-review.yml` | pull request | revue des dépendances |
+| Dependabot | hebdomadaire | mises à jour Dart/Pub et GitHub Actions |
+
+Voir [docs/ci-cd.md](docs/ci-cd.md).
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Base de données](docs/database.md)
+- [Règles métier](docs/business-rules.md)
+- [Calculs financiers](docs/financial-calculations.md)
+- [Véhicules](docs/vehicles.md)
+- [IK et déplacements](docs/mileage-trips.md)
+- [Fidélité et rentabilité](docs/loyalty-profitability.md)
+- [Statistiques et historique](docs/statistics-history.md)
+- [Sauvegarde](docs/backup.md)
+- [CI/CD](docs/ci-cd.md)
+- [Roadmap](docs/roadmap.md)
+
+## Confidentialité
+
+Wisp Car fonctionne localement. Les données financières restent sur l'appareil. Aucun compte, backend, télémétrie financière ou synchronisation automatique n'est requis par le cœur de l'application.
+
+## Contribuer
+
+Les contributions sont les bienvenues sous réserve de préserver la précision financière, l'historisation des transactions et les tests des moteurs métier.
+
+```bash
+git clone https://github.com/Michael16b/Wisp-Car.git
+cd Wisp-Car
+flutter pub get
+flutter run
+```
+
+## Licence
+
+Distribué sous licence MIT. Voir [LICENSE](LICENSE).
