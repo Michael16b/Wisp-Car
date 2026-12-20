@@ -88,7 +88,7 @@ void main() {
     await _scrollTileIntoTapArea(tester, 'Cartes de fidélité');
     await tester.tap(find.text('Cartes de fidélité'));
     await tester.pump(const Duration(milliseconds: 450));
-    await _scrollSettingsTileIntoTapArea(tester, 'TotalEnergies');
+    await _scrollTileIntoTapArea(tester, 'TotalEnergies');
     await tester.tap(find.text('TotalEnergies').last);
     await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(find.text('Créer la carte'));
