@@ -7,6 +7,41 @@ class VehicleCatalog {
   static const _evDbUrl = 'https://gaia-charge.github.io/evdb/v1/vehicles.json';
   static List<VehicleModel>? _electricVehicles;
 
+  static Future<List<String>> makes({String energyType = 'electric'}) async {
+    if (energyType == 'electric') {
+      try {
+        final all = await _loadElectricVehicles();
+        return all.map((item) => item.make).toSet().toList()..sort();
+      } catch (_) {
+        // Continue with the public make catalogue if EVDB is unavailable.
+      }
+    }
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final response = await (await client.getUrl(
+        Uri.https('vpic.nhtsa.dot.gov', '/api/vehicles/GetAllMakes', {
+          'format': 'json',
+        }),
+      )).close();
+      if (response.statusCode != 200) return const [];
+      final rows =
+          (jsonDecode(await response.transform(utf8.decoder).join())
+                  as Map<String, dynamic>)['Results']
+              as List? ??
+          const [];
+      return rows
+          .map((row) => '${row['MakeName'] ?? ''}'.trim())
+          .where((name) => name.isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort();
+    } catch (_) {
+      return const [];
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   static Future<List<VehicleModel>> search(
     String query, {
     String energyType = 'electric',

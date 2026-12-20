@@ -15,10 +15,12 @@ class VehicleFormScreen extends ConsumerStatefulWidget {
     super.key,
     this.vehicle,
     this.experimentalManual = false,
+    this.onboarding = false,
   });
 
   final Vehicle? vehicle;
   final bool experimentalManual;
+  final bool onboarding;
 
   @override
   ConsumerState<VehicleFormScreen> createState() => _VehicleFormScreenState();
@@ -39,7 +41,15 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
   late final TextEditingController _wltpRange;
   late final TextEditingController _consumption;
   late final TextEditingController _tankCapacity;
+  late final TextEditingController _brandSearch;
+  late final TextEditingController _previousKm;
+  late final TextEditingController _companyRate;
   late String _energyType;
+  String _mileageScale = 'fiscal';
+  List<String> _brands = const [];
+  List<VehicleModel> _brandModels = const [];
+  bool _loadingBrands = false;
+  bool _loadingModels = false;
   bool _show3d = true;
   int _setupStep = 0;
   bool _saving = false;
@@ -91,7 +101,11 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
           ? ''
           : (vehicle!.tankCapacityMl! / 1000).toStringAsFixed(0),
     );
+    _brandSearch = TextEditingController();
+    _previousKm = TextEditingController();
+    _companyRate = TextEditingController(text: '0,60');
     _energyType = vehicle?.energyType ?? 'electric';
+    if (vehicle == null && !widget.experimentalManual) _loadBrands();
   }
 
   @override
@@ -110,6 +124,9 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
       _wltpRange,
       _consumption,
       _tankCapacity,
+      _brandSearch,
+      _previousKm,
+      _companyRate,
     ]) {
       controller.dispose();
     }
@@ -129,6 +146,45 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     return parsed == null ? null : (parsed * 10).round();
   }
 
+  Future<void> _loadBrands() async {
+    setState(() => _loadingBrands = true);
+    final brands = await VehicleCatalog.makes(energyType: _energyType);
+    if (!mounted) return;
+    setState(() {
+      _brands = brands;
+      _loadingBrands = false;
+      _brandModels = const [];
+    });
+  }
+
+  Future<void> _selectBrand(String brand) async {
+    setState(() {
+      _brand.text = brand;
+      _brandModels = const [];
+      _loadingModels = true;
+    });
+    final models = await VehicleCatalog.search(brand, energyType: _energyType);
+    if (!mounted) return;
+    setState(() {
+      _brandModels = models;
+      _loadingModels = false;
+    });
+  }
+
+  void _selectModel(VehicleModel picked) {
+    _brand.text = picked.make;
+    _model.text = picked.displayName;
+    if (picked.year != null) _year.text = '${picked.year}';
+    if (picked.wltpRangeKm != null) _wltpRange.text = '${picked.wltpRangeKm}';
+    if (picked.batteryUsableKwh != null) {
+      _batteryUsable.text = picked.batteryUsableKwh!.toStringAsFixed(1);
+    }
+    if (picked.consumptionWhPerKm != null) {
+      _consumption.text = (picked.consumptionWhPerKm! / 10).toStringAsFixed(1);
+    }
+    setState(() {});
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -137,6 +193,18 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     await SettingsRepository(
       ref.read(appDatabaseProvider),
     ).setJson('vehicle_visual_3d', jsonEncode({'enabled': _show3d}));
+    if (widget.onboarding) {
+      await SettingsRepository(ref.read(appDatabaseProvider)).setJson(
+        'mileage_preferences',
+        jsonEncode({
+          'scale': _mileageScale,
+          'previousAnnualKm': int.tryParse(_previousKm.text.trim()) ?? 0,
+          'companyRateEuroPerKm':
+              double.tryParse(_companyRate.text.replaceComma()) ?? .6,
+          'source': 'fiscal-2026',
+        }),
+      );
+    }
     final repository = ref.read(vehicleRepositoryProvider);
     final mileageKm = double.tryParse(_mileage.text.trim().replaceComma()) ?? 0;
     final vehicle = widget.vehicle;
@@ -243,11 +311,56 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
       appBar: AppBar(
         title: Text(isEditing ? 'Modifier le véhicule' : 'Nouveau véhicule'),
       ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const ValueKey('vehicle-form-primary-action'),
+                  onPressed: _saving
+                      ? null
+                      : (!isEditing && _setupStep < (widget.onboarding ? 3 : 2)
+                            ? _nextSetupStep
+                            : _save),
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.check),
+                  label: Text(
+                    isEditing
+                        ? 'Enregistrer'
+                        : _setupStep == (widget.onboarding ? 3 : 2)
+                        ? 'Créer le véhicule'
+                        : 'Continuer',
+                  ),
+                ),
+              ),
+              if (!isEditing && _setupStep > 0)
+                TextButton.icon(
+                  onPressed: () => setState(() => _setupStep--),
+                  icon: const Icon(Icons.arrow_back),
+                  label: const Text('Étape précédente'),
+                ),
+            ],
+          ),
+        ),
+      ),
       body: Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (!isEditing) ...[
+              _VehicleFormHero(manual: widget.experimentalManual),
+              const SizedBox(height: 16),
+            ],
             if (isEditing) ...[
               TextFormField(
                 controller: _name,
@@ -280,17 +393,20 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Étape ${_setupStep + 1} sur 3',
+                        'Étape ${_setupStep + 1} sur ${widget.onboarding ? 4 : 3}',
                         style: Theme.of(context).textTheme.labelLarge,
                       ),
                       const SizedBox(height: 8),
-                      LinearProgressIndicator(value: (_setupStep + 1) / 3),
+                      LinearProgressIndicator(
+                        value: (_setupStep + 1) / (widget.onboarding ? 4 : 3),
+                      ),
                       const SizedBox(height: 8),
                       Text(
                         [
-                          'Choisir le modèle',
-                          'Vérifier les données',
+                          'Choisir la marque et le modèle',
+                          'Vérifier les données du véhicule',
                           'Choisir l’affichage',
+                          'Configurer vos indemnités',
                         ][_setupStep],
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
@@ -320,27 +436,166 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                   ),
                 ],
                 selected: {_energyType},
-                onSelectionChanged: (values) =>
-                    setState(() => _energyType = values.first),
+                onSelectionChanged: (values) {
+                  setState(() => _energyType = values.first);
+                  if (!widget.experimentalManual && !isEditing) _loadBrands();
+                },
               ),
               const SizedBox(height: 12),
-              TextFormField(
-                controller: _brand,
-                readOnly: !widget.experimentalManual && !isEditing,
-                decoration: const InputDecoration(labelText: 'Marque'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: _chooseCatalogModel,
-                icon: const Icon(Icons.travel_explore),
-                label: const Text('Rechercher un modèle dans le catalogue'),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _model,
-                readOnly: !widget.experimentalManual && !isEditing,
-                decoration: const InputDecoration(labelText: 'Modèle'),
-              ),
+              if (!widget.experimentalManual && !isEditing) ...[
+                TextField(
+                  controller: _brandSearch,
+                  decoration: const InputDecoration(
+                    labelText: 'Rechercher une marque',
+                    prefixIcon: Icon(Icons.search_rounded),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 12),
+                if (_loadingBrands)
+                  const LinearProgressIndicator()
+                else
+                  SizedBox(
+                    height: 224,
+                    child: GridView.builder(
+                      scrollDirection: Axis.horizontal,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            mainAxisSpacing: 10,
+                            crossAxisSpacing: 10,
+                            childAspectRatio: 1.24,
+                          ),
+                      itemCount: _brands
+                          .where(
+                            (brand) => brand.toLowerCase().contains(
+                              _brandSearch.text.trim().toLowerCase(),
+                            ),
+                          )
+                          .length,
+                      itemBuilder: (context, index) {
+                        final filtered = _brands
+                            .where(
+                              (brand) => brand.toLowerCase().contains(
+                                _brandSearch.text.trim().toLowerCase(),
+                              ),
+                            )
+                            .toList();
+                        final brand = filtered[index];
+                        final selected = _brand.text == brand;
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () => _selectBrand(brand),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 220),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? Theme.of(
+                                      context,
+                                    ).colorScheme.primary.withValues(alpha: .1)
+                                  : Theme.of(context).colorScheme.surface,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: selected
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Theme.of(
+                                        context,
+                                      ).dividerColor.withValues(alpha: .4),
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                _BrandLogo(brand: brand),
+                                const SizedBox(height: 8),
+                                Text(
+                                  brand,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _brand.text.isEmpty
+                            ? 'Choisissez un modèle'
+                            : 'Modèles ${_brand.text}',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    if (_loadingModels)
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                  ],
+                ),
+                if (_brand.text.isNotEmpty &&
+                    _brandModels.isEmpty &&
+                    !_loadingModels)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Aucun modèle listé pour cette marque. Vous pourrez compléter ses données après la configuration.',
+                    ),
+                  )
+                else if (_brandModels.isNotEmpty)
+                  ..._brandModels.take(18).map((model) {
+                    final chosen = _model.text == model.displayName;
+                    return Card(
+                      margin: const EdgeInsets.only(top: 8),
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.directions_car_filled_outlined,
+                        ),
+                        title: Text(model.displayName),
+                        subtitle: Text(
+                          [
+                            if (model.year != null) '${model.year}',
+                            if (model.wltpRangeKm != null)
+                              'WLTP ${model.wltpRangeKm} km',
+                            if (model.batteryUsableKwh != null)
+                              'Batterie utile ${model.batteryUsableKwh!.toStringAsFixed(1)} kWh',
+                          ].join(' · '),
+                        ),
+                        trailing: chosen
+                            ? Icon(
+                                Icons.check_circle,
+                                color: Theme.of(context).colorScheme.primary,
+                              )
+                            : null,
+                        onTap: () => _selectModel(model),
+                      ),
+                    );
+                  }),
+                const SizedBox(height: 8),
+                const Text(
+                  'Les données techniques sont préremplies depuis le catalogue lorsqu’elles sont disponibles.',
+                ),
+              ] else ...[
+                TextFormField(
+                  controller: _brand,
+                  decoration: const InputDecoration(labelText: 'Marque'),
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _model,
+                  decoration: const InputDecoration(labelText: 'Modèle'),
+                ),
+              ],
             ],
             if (isEditing || _setupStep == 1) ...[
               const SizedBox(height: 12),
@@ -389,7 +644,9 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                       TextFormField(
                         controller: _batteryCapacity,
                         decoration: const InputDecoration(
-                          labelText: 'Capacité batterie nominale (kWh)',
+                          labelText: 'Capacité réelle de la batterie (kWh)',
+                          helperText:
+                              'Capacité brute annoncée par le constructeur.',
                         ),
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
@@ -399,7 +656,9 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                       TextFormField(
                         controller: _batteryUsable,
                         decoration: const InputDecoration(
-                          labelText: 'Capacité utile (kWh)',
+                          labelText: 'Capacité utile de la batterie (kWh)',
+                          helperText:
+                              'Énergie réellement accessible pour rouler.',
                         ),
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
@@ -495,6 +754,14 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                         onSelectionChanged: (values) =>
                             setState(() => _show3d = values.first),
                       ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: () => context.push('/settings/sketchfab'),
+                        icon: const Icon(Icons.view_in_ar_outlined),
+                        label: const Text(
+                          'Connecter Sketchfab pour le modèle 3D',
+                        ),
+                      ),
                       const SizedBox(height: 12),
                       Row(
                         children: [
@@ -519,32 +786,69 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _saving
-                  ? null
-                  : (!isEditing && _setupStep < 2 ? _nextSetupStep : _save),
-              icon: _saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.check),
-              label: Text(
-                isEditing
-                    ? 'Enregistrer'
-                    : _setupStep == 2
-                    ? 'Créer le véhicule'
-                    : 'Continuer',
+            if (!isEditing && widget.onboarding && _setupStep == 3) ...[
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Votre barème kilométrique',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Le barème fiscal français est proposé par défaut. Vous pouvez utiliser le taux de votre entreprise.',
+                      ),
+                      const SizedBox(height: 16),
+                      SegmentedButton<String>(
+                        segments: const [
+                          ButtonSegment(
+                            value: 'fiscal',
+                            label: Text('Fiscal 2026'),
+                          ),
+                          ButtonSegment(
+                            value: 'company',
+                            label: Text('Entreprise'),
+                          ),
+                        ],
+                        selected: {_mileageScale},
+                        onSelectionChanged: (values) =>
+                            setState(() => _mileageScale = values.first),
+                      ),
+                      if (_mileageScale == 'company') ...[
+                        const SizedBox(height: 14),
+                        TextField(
+                          controller: _companyRate,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Taux entreprise (€/km)',
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: _previousKm,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText:
+                              'Kilomètres professionnels déjà parcourus cette année',
+                          helperText:
+                              'Indiquez le cumul avant Wisp Car pour appliquer le bon palier.',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Le barème électrique tient compte de sa majoration de 20 %. Ces paramètres restent modifiables dans Réglages.',
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-            if (!isEditing && _setupStep > 0)
-              TextButton.icon(
-                onPressed: () => setState(() => _setupStep--),
-                icon: const Icon(Icons.arrow_back),
-                label: const Text('Étape précédente'),
-              ),
+            ],
           ],
         ),
       ),
@@ -565,114 +869,6 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     setState(() => _setupStep++);
   }
 
-  Future<void> _chooseCatalogModel() async {
-    final makeController = TextEditingController(text: _brand.text);
-    List<VehicleModel> results = const [];
-    var loading = false;
-    final picked = await showDialog<VehicleModel>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, refresh) => AlertDialog(
-          title: const Text('Catalogue de véhicules'),
-          content: SizedBox(
-            width: 440,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: makeController,
-                  decoration: const InputDecoration(
-                    labelText: 'Marque (ex. Renault, Tesla)',
-                  ),
-                  onChanged: (_) => refresh(() {
-                    results = [];
-                  }),
-                ),
-                const SizedBox(height: 8),
-                FilledButton.icon(
-                  onPressed: loading
-                      ? null
-                      : () async {
-                          refresh(() => loading = true);
-                          final found = await VehicleCatalog.search(
-                            makeController.text,
-                            energyType: _energyType,
-                          );
-                          if (dialogContext.mounted) {
-                            refresh(() {
-                              results = found;
-                              loading = false;
-                            });
-                          }
-                        },
-                  icon: const Icon(Icons.search),
-                  label: Text(loading ? 'Recherche…' : 'Charger les modèles'),
-                ),
-                const SizedBox(height: 8),
-                if (results.isEmpty && !loading)
-                  const Text(
-                    'Catalogue EV européen pour les variantes, WLTP et batterie. Crédit données : EVDB, CC BY-SA 4.0. Autres motorisations : vPIC / NHTSA.',
-                  ),
-                if (results.isNotEmpty)
-                  SizedBox(
-                    height: 240,
-                    child: ListView.builder(
-                      itemCount: results.length,
-                      itemBuilder: (_, i) => ListTile(
-                        dense: true,
-                        leading: _BrandLogo(brand: results[i].make),
-                        title: Text(
-                          results[i].displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          [
-                            results[i].make,
-                            if (results[i].year != null) '${results[i].year}',
-                            if (results[i].wltpRangeKm != null)
-                              'WLTP ${results[i].wltpRangeKm} km',
-                          ].join(' · '),
-                        ),
-                        onTap: () => Navigator.pop(dialogContext, results[i]),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Fermer'),
-            ),
-          ],
-        ),
-      ),
-    );
-    makeController.dispose();
-    if (picked != null) {
-      _brand.text = picked.make;
-      _model.text = picked.displayName;
-      if (picked.year != null) _year.text = '${picked.year}';
-      if (picked.wltpRangeKm != null) _wltpRange.text = '${picked.wltpRangeKm}';
-      if (picked.batteryUsableKwh != null) {
-        _batteryUsable.text = picked.batteryUsableKwh!.toStringAsFixed(1);
-        _batteryCapacity.text = picked.batteryUsableKwh!.toStringAsFixed(1);
-      }
-      if (picked.consumptionWhPerKm != null) {
-        _consumption.text = (picked.consumptionWhPerKm! / 10).toStringAsFixed(
-          1,
-        );
-      }
-      if (picked.wltpRangeKm != null) _energyType = 'electric';
-      setState(() {});
-      if (_name.text.trim().isEmpty) {
-        _name.text = '${picked.make} ${picked.model}';
-      }
-    }
-  }
-
   String get _displayName {
     final custom = _name.text.trim();
     if (custom.isNotEmpty) return custom;
@@ -682,6 +878,73 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
         ? 'Ma voiture'
         : [brand, model].where((x) => x.isNotEmpty).join(' ');
   }
+}
+
+class _VehicleFormHero extends StatelessWidget {
+  const _VehicleFormHero({required this.manual});
+  final bool manual;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        colors: [
+          Theme.of(context).colorScheme.primary.withValues(alpha: .14),
+          Theme.of(context).colorScheme.surface,
+        ],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: BorderRadius.circular(24),
+      border: Border.all(
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: .2),
+      ),
+    ),
+    child: Row(
+      children: [
+        Container(
+          width: 50,
+          height: 50,
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.primary.withValues(alpha: .13),
+            borderRadius: BorderRadius.circular(17),
+          ),
+          child: Icon(
+            Icons.directions_car_filled_rounded,
+            color: Theme.of(context).colorScheme.primary,
+            size: 28,
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                manual ? 'CONFIGURATION AVANCÉE' : 'ESPACE VÉHICULE',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  letterSpacing: 1.1,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Votre voiture, en quelques étapes',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                manual
+                    ? 'Décrivez les caractéristiques à votre rythme.'
+                    : 'La marque et le catalogue complètent les données.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _BrandLogo extends StatelessWidget {

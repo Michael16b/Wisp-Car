@@ -1,0 +1,205 @@
+import 'package:drift/native.dart';
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:wisp_car/app/app.dart';
+import 'package:wisp_car/core/database/app_database.dart';
+import 'package:wisp_car/core/database/database_providers.dart';
+import 'package:wisp_car/core/database/energy_repositories.dart';
+import 'package:wisp_car/core/database/repositories.dart';
+import 'package:wisp_car/core/database/trip_repositories.dart';
+import 'package:wisp_car/core/database/loyalty_repositories.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async => initializeDateFormatting('fr_FR'));
+
+  testWidgets('settings, vehicle, trip and charge journeys persist data', (
+    tester,
+  ) async {
+    final database = AppDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    await VehicleRepository(database).insert(
+      VehiclesCompanion.insert(
+        id: 'existing-car',
+        name: 'Voiture existante',
+        brand: const Value('Peugeot'),
+        model: const Value('e-208'),
+        energyType: 'electric',
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(database)],
+        child: const WispCarApp(),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+
+    // Theme controls persist and apply; experimental mode unlocks manual setup.
+    await tester.tap(find.text('Réglages').last);
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.tap(find.text('Clair'));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(
+      await SettingsRepository(database).getJson('theme_mode'),
+      contains('light'),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Barème kilométrique'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Barème kilométrique'));
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.tap(find.text('Entreprise'));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.enterText(
+      find.widgetWithText(
+        TextFormField,
+        'Taux convenu avec l’entreprise (€/km)',
+      ),
+      '0.55',
+    );
+    await tester.enterText(
+      find.widgetWithText(
+        TextFormField,
+        'Cumul professionnel déjà parcouru cette année (km)',
+      ),
+      '12000',
+    );
+    await tester.tap(find.text('Enregistrer le barème'));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(
+      await SettingsRepository(database).getJson('mileage_preferences'),
+      contains('12000'),
+    );
+    await tester.pageBack();
+    await tester.pump(const Duration(milliseconds: 450));
+
+    await tester.scrollUntilVisible(
+      find.text('Cartes de fidélité'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Cartes de fidélité'));
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.tap(find.text('TotalEnergies').last);
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.text('Créer la carte'));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(
+      (await LoyaltyRepository(database).watchPrograms().first),
+      hasLength(1),
+    );
+    await tester.pageBack();
+    await tester.pump(const Duration(milliseconds: 450));
+
+    await tester.scrollUntilVisible(
+      find.text('Créer un véhicule manuellement'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Créer un véhicule manuellement'));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(
+      await SettingsRepository(
+        database,
+      ).getJson('experimental_manual_vehicles'),
+      contains('true'),
+    );
+
+    await tester.scrollUntilVisible(
+      find.text('Configurer un véhicule'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Configurer un véhicule'));
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Marque'),
+      'Renault',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Modèle'),
+      'Megane E-Tech',
+    );
+    await tester.tap(find.text('Continuer'));
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.scrollUntilVisible(
+      find.text('Continuer'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Continuer'));
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.tap(find.text('Continuer'));
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.scrollUntilVisible(
+      find.text('Créer le véhicule'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Créer le véhicule'));
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.tap(find.text('Créer le véhicule'));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect((await VehicleRepository(database).watchAll().first), hasLength(2));
+
+    await tester.tap(find.text('Trajets').last);
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.tap(find.text('Nouveau trajet'));
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.tap(find.text('Renault Megane E-Tech').last);
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Distance aller (km)'),
+      '42',
+    );
+    await tester.scrollUntilVisible(
+      find.widgetWithText(
+        TextFormField,
+        'Taux personnalisé (€/km) · facultatif',
+      ),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(
+      find.widgetWithText(
+        TextFormField,
+        'Taux personnalisé (€/km) · facultatif',
+      ),
+      '0.5',
+    );
+    await tester.scrollUntilVisible(
+      find.text('Enregistrer le trajet'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Enregistrer le trajet'));
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.tap(find.text('Enregistrer le trajet'));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect((await TripRepository(database).watchAll().first), hasLength(1));
+
+    await tester.tap(find.text('Ajouter').first);
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Énergie (kWh)'),
+      '24',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Montant payé (€)'),
+      '8.40',
+    );
+    await tester.ensureVisible(find.text('Enregistrer').last);
+    await tester.tap(find.text('Enregistrer').last);
+    await tester.pump(const Duration(milliseconds: 450));
+    expect((await ChargingRepository(database).watchAll().first), hasLength(1));
+  });
+}

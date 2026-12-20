@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
@@ -7,7 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/database/database_providers.dart';
+import '../../../core/database/repositories.dart';
 import '../../mileage/domain/mileage_calculator.dart';
+import '../../mileage/domain/french_mileage_scale.dart';
 import '../../vehicles/presentation/vehicles_providers.dart';
 import 'trips_providers.dart';
 
@@ -32,6 +36,10 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
   late String _tripType;
   List<double>? _departurePoint;
   List<double>? _destinationPoint;
+  List<Map<String, dynamic>> _departureSuggestions = const [];
+  List<Map<String, dynamic>> _destinationSuggestions = const [];
+  Timer? _departureSearchTimer;
+  Timer? _destinationSearchTimer;
   bool _routing = false;
   bool _saving = false;
 
@@ -62,11 +70,130 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
     _distance.dispose();
     _rate.dispose();
     _reimbursed.dispose();
+    _departureSearchTimer?.cancel();
+    _destinationSearchTimer?.cancel();
     super.dispose();
   }
 
   double _parseDouble(String value) =>
       double.tryParse(value.trim().replaceAll(',', '.')) ?? 0;
+
+  void _schedulePlaceSuggestions(String value, bool departure) {
+    final oldTimer = departure
+        ? _departureSearchTimer
+        : _destinationSearchTimer;
+    oldTimer?.cancel();
+    final query = value.trim();
+    if (query.length < 3) {
+      setState(() {
+        if (departure) {
+          _departureSuggestions = const [];
+        } else {
+          _destinationSuggestions = const [];
+        }
+      });
+      return;
+    }
+    final timer = Timer(const Duration(milliseconds: 450), () {
+      _loadPlaceSuggestions(query, departure);
+    });
+    if (departure) {
+      _departureSearchTimer = timer;
+    } else {
+      _destinationSearchTimer = timer;
+    }
+  }
+
+  Future<void> _loadPlaceSuggestions(String query, bool departure) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
+        'q': query,
+        'format': 'jsonv2',
+        'limit': '5',
+        'countrycodes': 'fr',
+      });
+      final request = await client.getUrl(uri);
+      request.headers.set(
+        HttpHeaders.userAgentHeader,
+        'WispCar/1.0 (route search)',
+      );
+      final response = await request.close();
+      if (response.statusCode != 200) return;
+      final rows =
+          jsonDecode(await response.transform(utf8.decoder).join()) as List;
+      if (!mounted) return;
+      final controller = departure ? _departure : _destination;
+      if (controller.text.trim() != query) return;
+      setState(() {
+        final suggestions = rows.cast<Map<String, dynamic>>().toList();
+        if (departure) {
+          _departureSuggestions = suggestions;
+        } else {
+          _destinationSuggestions = suggestions;
+        }
+      });
+    } catch (_) {
+      // Manual distance remains available when the map search is offline.
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Widget _placeSuggestions(bool departure) {
+    final suggestions = departure
+        ? _departureSuggestions
+        : _destinationSuggestions;
+    if (suggestions.isEmpty) return const SizedBox.shrink();
+    final field = departure ? _departure : _destination;
+    return Card(
+      margin: const EdgeInsets.only(top: 4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: suggestions
+            .map(
+              (row) => ListTile(
+                dense: true,
+                leading: const Icon(Icons.location_on_outlined),
+                title: Text(
+                  '${row['name'] ?? row['display_name']}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  '${row['display_name']}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () => _selectPlace(row, field, departure),
+              ),
+            )
+            .toList(),
+      ),
+    );
+  }
+
+  Future<void> _selectPlace(
+    Map<String, dynamic> selected,
+    TextEditingController field,
+    bool departure,
+  ) async {
+    field.text = '${selected['name'] ?? selected['display_name']}';
+    final point = [
+      double.parse('${selected['lon']}'),
+      double.parse('${selected['lat']}'),
+    ];
+    setState(() {
+      if (departure) {
+        _departureSuggestions = const [];
+        _departurePoint = point;
+      } else {
+        _destinationSuggestions = const [];
+        _destinationPoint = point;
+      }
+    });
+    await _calculateRoute();
+  }
 
   Future<void> _searchPlace(TextEditingController field, bool departure) async {
     final query = field.text.trim();
@@ -146,19 +273,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
         ),
       );
       if (selected == null || !mounted) return;
-      field.text = '${selected['name'] ?? selected['display_name']}';
-      final point = [
-        double.parse('${selected['lon']}'),
-        double.parse('${selected['lat']}'),
-      ];
-      setState(() {
-        if (departure) {
-          _departurePoint = point;
-        } else {
-          _destinationPoint = point;
-        }
-      });
-      await _calculateRoute();
+      await _selectPlace(selected, field, departure);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -223,19 +338,59 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
     final distanceMeters = (distanceKm * 1000).round();
     final rateEurosPerKm = _parseDouble(_rate.text);
     final reimbursedEuros = _parseDouble(_reimbursed.text);
-
-    final result = const MileageCalculator().calculate(
-      MileageCalculationInput(
-        distanceMeters: distanceMeters,
-        kind: MileageScaleKind.manual,
-        rateMicroEurosPerKm: (rateEurosPerKm * 1000000).round(),
-      ),
-    );
+    final settings = SettingsRepository(ref.read(appDatabaseProvider));
+    final preferencesJson = await settings.getJson('mileage_preferences');
+    Map<String, dynamic> preferences = const {};
+    if (preferencesJson != null) {
+      try {
+        preferences = jsonDecode(preferencesJson) as Map<String, dynamic>;
+      } catch (_) {}
+    }
+    final scale = (preferences['scale'] as String?) ?? 'fiscal';
+    final previousAnnualKm =
+        (preferences['previousAnnualKm'] as num?)?.toInt() ?? 0;
+    final companyRate =
+        (preferences['companyRateEuroPerKm'] as num?)?.toDouble() ?? .6;
+    final yearlyTrips = await ref.read(tripRepositoryProvider).watchAll().first;
+    final priorRecordedKm = yearlyTrips
+        .where(
+          (trip) =>
+              trip.tripDate.year == _date.year &&
+              !trip.tripDate.isAfter(_date) &&
+              trip.tripType == 'professional' &&
+              trip.id != widget.trip?.id,
+        )
+        .fold<int>(0, (sum, trip) => sum + trip.distanceMeters ~/ 1000);
+    final yearToDateKm = previousAnnualKm + priorRecordedKm;
+    final chosenVehicle = (await ref.read(vehicleRepositoryProvider).getAll())
+        .where((vehicle) => vehicle.id == _vehicleId)
+        .firstOrNull;
+    final isManualRate = _rate.text.trim().isNotEmpty;
+    final mileageCents = isManualRate
+        ? const MileageCalculator()
+              .calculate(
+                MileageCalculationInput(
+                  distanceMeters: distanceMeters,
+                  kind: MileageScaleKind.manual,
+                  rateMicroEurosPerKm: (rateEurosPerKm * 1000000).round(),
+                ),
+              )
+              .amountCents
+        : scale == 'company'
+        ? (distanceKm * companyRate * 100).round()
+        : FrenchMileageScale.reimbursementCents(
+            yearToDateKm: yearToDateKm,
+            tripKm: distanceKm.round(),
+            fiscalPower: chosenVehicle?.fiscalPower ?? 5,
+            energyType: chosenVehicle?.energyType ?? 'thermal',
+          );
 
     final snapshot = jsonEncode({
-      'scaleType': 'manual',
+      'scaleType': isManualRate ? 'manual' : scale,
       'distanceMeters': distanceMeters,
-      'rateMicroEurosPerKm': (rateEurosPerKm * 1000000).round(),
+      'rateMicroEurosPerKm':
+          (isManualRate ? rateEurosPerKm : companyRate) * 1000000,
+      'yearToDateKmBeforeTrip': yearToDateKm,
       'calculatedAt': DateTime.now().toIso8601String(),
     });
 
@@ -254,7 +409,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
           ),
           distanceMeters: distanceMeters,
           tripType: Value(_tripType),
-          mileageAmountCents: Value(result.amountCents),
+          mileageAmountCents: Value(mileageCents),
           reimbursedAmountCents: Value((reimbursedEuros * 100).round()),
           scaleSnapshotJson: Value(snapshot),
         ),
@@ -272,7 +427,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
           ),
           distanceMeters: Value(distanceMeters),
           tripType: Value(_tripType),
-          mileageAmountCents: Value(result.amountCents),
+          mileageAmountCents: Value(mileageCents),
           reimbursedAmountCents: Value((reimbursedEuros * 100).round()),
           scaleSnapshotJson: Value(snapshot),
         ),
@@ -320,19 +475,29 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
               loading: () => const LinearProgressIndicator(),
               error: (error, stack) =>
                   Text('Impossible de charger les véhicules: $error'),
-              data: (items) => DropdownButtonFormField<String>(
-                initialValue: _vehicleId.isEmpty ? null : _vehicleId,
-                decoration: const InputDecoration(labelText: 'Véhicule'),
-                items: items
-                    .map(
-                      (vehicle) => DropdownMenuItem(
-                        value: vehicle.id,
-                        child: Text(vehicle.name),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) => setState(() => _vehicleId = value ?? ''),
-              ),
+              data: (items) {
+                if (_vehicleId.isEmpty && items.isNotEmpty) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && _vehicleId.isEmpty) {
+                      setState(() => _vehicleId = items.first.id);
+                    }
+                  });
+                }
+                return DropdownButtonFormField<String>(
+                  initialValue: _vehicleId.isEmpty ? null : _vehicleId,
+                  decoration: const InputDecoration(labelText: 'Véhicule'),
+                  items: items
+                      .map(
+                        (vehicle) => DropdownMenuItem(
+                          value: vehicle.id,
+                          child: Text(vehicle.name),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) =>
+                      setState(() => _vehicleId = value ?? ''),
+                );
+              },
             ),
             const SizedBox(height: 12),
             SegmentedButton<String>(
@@ -359,7 +524,9 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
                   onPressed: () => _searchPlace(_departure, true),
                 ),
               ),
+              onChanged: (value) => _schedulePlaceSuggestions(value, true),
             ),
+            _placeSuggestions(true),
             const SizedBox(height: 12),
             TextFormField(
               controller: _destination,
@@ -371,7 +538,9 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
                   onPressed: () => _searchPlace(_destination, false),
                 ),
               ),
+              onChanged: (value) => _schedulePlaceSuggestions(value, false),
             ),
+            _placeSuggestions(false),
             const SizedBox(height: 12),
             TextFormField(
               controller: _distance,
@@ -458,7 +627,9 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
             TextFormField(
               controller: _rate,
               decoration: const InputDecoration(
-                labelText: 'Tarif manuel (€/km)',
+                labelText: 'Taux personnalisé (€/km) · facultatif',
+                helperText:
+                    'Laissez vide pour appliquer votre barème kilométrique.',
               ),
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,

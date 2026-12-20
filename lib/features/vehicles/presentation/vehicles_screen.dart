@@ -1,137 +1,603 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/widgets/empty_state.dart';
+import '../../energy/presentation/energy_providers.dart';
+import '../../trips/presentation/trips_providers.dart';
 import 'vehicles_providers.dart';
 
-class VehiclesScreen extends ConsumerWidget {
+class VehiclesScreen extends ConsumerStatefulWidget {
   const VehiclesScreen({super.key});
+  @override
+  ConsumerState<VehiclesScreen> createState() => _VehiclesScreenState();
+}
+
+class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
+  bool _compact = false;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final vehicles = ref.watch(allVehiclesProvider);
-
+    final trips = ref.watch(tripsProvider).valueOrNull ?? const <Trip>[];
+    final charges =
+        ref.watch(chargingSessionsProvider).valueOrNull ??
+        const <ChargingSession>[];
+    final fuels =
+        ref.watch(fuelSessionsProvider).valueOrNull ?? const <FuelSession>[];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Véhicules'),
+        title: const Text('Mon garage'),
         actions: [
           IconButton(
-            tooltip: 'Ajouter un véhicule',
+            tooltip: 'Ajouter une voiture',
             onPressed: () => context.push('/vehicles/new'),
-            icon: const Icon(Icons.add),
+            icon: const Icon(Icons.add_rounded),
           ),
         ],
       ),
       body: vehicles.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stackTrace) =>
-            Center(child: Text('Impossible de charger les véhicules: $error')),
+        error: (error, _) =>
+            Center(child: Text('Impossible de charger le garage : $error')),
         data: (items) {
           if (items.isEmpty) {
             return EmptyState(
               icon: Icons.directions_car_outlined,
-              title: 'Aucun véhicule configuré',
+              title: 'Votre garage est prêt',
               message:
-                  'Ajoutez votre véhicule électrique, thermique ou hybride.',
+                  'Ajoutez une voiture pour suivre ses trajets, ses coûts et sa batterie.',
+              actionLabel: 'Ajouter une voiture',
+              onAction: () => context.push('/vehicles/new'),
             );
           }
-          return ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: items.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (context, index) =>
-                _VehicleTile(vehicle: items[index]),
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+            children: [
+              Text(
+                'VOTRE PARC',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  letterSpacing: 1.4,
+                  fontWeight: FontWeight.w800,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${items.length} véhicule${items.length == 1 ? '' : 's'} suivi${items.length == 1 ? '' : 's'}',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 16),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.dashboard_customize_outlined),
+                    label: Text('Design'),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.view_list_rounded),
+                    label: Text('Compact'),
+                  ),
+                ],
+                selected: {_compact},
+                onSelectionChanged: (value) =>
+                    setState(() => _compact = value.first),
+              ),
+              const SizedBox(height: 14),
+              ...items.map(
+                (vehicle) => _compact
+                    ? _CompactVehicleCard(
+                        vehicle: vehicle,
+                        onEdit: () => context.push(
+                          '/vehicles/${vehicle.id}/edit',
+                          extra: vehicle,
+                        ),
+                        onActions: () => _showActions(context, ref, vehicle),
+                      )
+                    : _DesignVehicleCard(
+                        vehicle: vehicle,
+                        tripItems: trips
+                            .where((trip) => trip.vehicleId == vehicle.id)
+                            .toList(),
+                        chargeItems: charges
+                            .where((charge) => charge.vehicleId == vehicle.id)
+                            .toList(),
+                        fuelItems: fuels
+                            .where((fuel) => fuel.vehicleId == vehicle.id)
+                            .toList(),
+                        onEdit: () => context.push(
+                          '/vehicles/${vehicle.id}/edit',
+                          extra: vehicle,
+                        ),
+                        onActions: () => _showActions(context, ref, vehicle),
+                      ),
+              ),
+            ],
           );
         },
       ),
     );
   }
-}
 
-class _VehicleTile extends ConsumerWidget {
-  const _VehicleTile({required this.vehicle});
-
-  final Vehicle vehicle;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isElectric = vehicle.energyType == 'electric';
-
-    return Card(
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 10,
-        ),
-        leading: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: Theme.of(
-              context,
-            ).colorScheme.primary.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(
-            isElectric ? Icons.ev_station : Icons.local_gas_station,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-        ),
-        title: Text(vehicle.name),
-        subtitle: Text(
-          [
-            if (vehicle.brand.isNotEmpty) vehicle.brand,
-            if (vehicle.model.isNotEmpty) vehicle.model,
-            if (vehicle.archived) 'Archivé',
-          ].join(' • '),
-        ),
-        trailing: PopupMenuButton<String>(
-          tooltip: 'Actions',
-          onSelected: (value) async {
-            final repository = ref.read(vehicleRepositoryProvider);
-            if (value == 'edit') {
-              context.push('/vehicles/${vehicle.id}/edit', extra: vehicle);
-            } else if (value == 'archive') {
-              await repository.setArchived(vehicle.id, true);
-            } else if (value == 'restore') {
-              await repository.setArchived(vehicle.id, false);
-            } else if (value == 'delete') {
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder: (dialogContext) => AlertDialog(
-                  title: const Text('Supprimer ce véhicule ?'),
-                  content: const Text(
-                    'Cette action supprimera aussi les données liées au véhicule.',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(dialogContext, false),
-                      child: const Text('Annuler'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(dialogContext, true),
-                      child: const Text('Supprimer'),
-                    ),
-                  ],
-                ),
-              );
-              if (confirmed == true) {
-                await repository.deleteById(vehicle.id);
-              }
-            }
-          },
-          itemBuilder: (context) => [
-            const PopupMenuItem(value: 'edit', child: Text('Modifier')),
-            PopupMenuItem(
-              value: vehicle.archived ? 'restore' : 'archive',
-              child: Text(vehicle.archived ? 'Restaurer' : 'Archiver'),
+  Future<void> _showActions(
+    BuildContext context,
+    WidgetRef ref,
+    Vehicle vehicle,
+  ) async {
+    final repository = ref.read(vehicleRepositoryProvider);
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Modifier'),
+              onTap: () => Navigator.pop(context, 'edit'),
             ),
-            const PopupMenuItem(value: 'delete', child: Text('Supprimer')),
+            ListTile(
+              leading: Icon(
+                vehicle.archived
+                    ? Icons.unarchive_outlined
+                    : Icons.archive_outlined,
+              ),
+              title: Text(
+                vehicle.archived
+                    ? 'Restaurer du garage'
+                    : 'Archiver le véhicule',
+              ),
+              onTap: () => Navigator.pop(
+                context,
+                vehicle.archived ? 'restore' : 'archive',
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded),
+              title: const Text('Supprimer'),
+              onTap: () => Navigator.pop(context, 'delete'),
+            ),
           ],
         ),
       ),
     );
+    if (!context.mounted || action == null) return;
+    if (action == 'edit') {
+      context.push('/vehicles/${vehicle.id}/edit', extra: vehicle);
+    }
+    if (action == 'archive') {
+      await repository.setArchived(vehicle.id, true);
+      return;
+    }
+    if (action == 'restore') {
+      await repository.setArchived(vehicle.id, false);
+      return;
+    }
+    if (action == 'delete') {
+      if (!context.mounted) return;
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Supprimer ce véhicule ?'),
+          content: const Text(
+            'Les trajets, recharges et dépenses rattachés seront supprimés.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Supprimer'),
+            ),
+          ],
+        ),
+      );
+      if (confirm == true) await repository.deleteById(vehicle.id);
+    }
   }
+}
+
+class _DesignVehicleCard extends ConsumerWidget {
+  const _DesignVehicleCard({
+    required this.vehicle,
+    required this.tripItems,
+    required this.chargeItems,
+    required this.fuelItems,
+    required this.onEdit,
+    required this.onActions,
+  });
+  final Vehicle vehicle;
+  final List<Trip> tripItems;
+  final List<ChargingSession> chargeItems;
+  final List<FuelSession> fuelItems;
+  final VoidCallback onEdit, onActions;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final query = '${vehicle.brand} ${vehicle.model}'.trim();
+    final image = ref.watch(vehicleImageProvider(query)).valueOrNull;
+    final km =
+        tripItems.fold<int>(0, (sum, trip) => sum + trip.distanceMeters) / 1000;
+    final earnedCents = tripItems.fold<int>(
+      0,
+      (sum, trip) => sum + trip.reimbursedAmountCents,
+    );
+    final kwh =
+        chargeItems.fold<int>(
+          0,
+          (sum, charge) => sum + (charge.energyWh ?? 0),
+        ) /
+        1000;
+    final chargeCount = chargeItems.length + fuelItems.length;
+    final degradation = vehicle.batteryDegradationPermille == null
+        ? null
+        : (vehicle.batteryDegradationPermille! / 10).toStringAsFixed(1);
+    final title = [
+      vehicle.brand,
+      vehicle.model,
+    ].where((x) => x.trim().isNotEmpty).join(' ').trim();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF173344), Color(0xFF12222E), Color(0xFF102824)],
+        ),
+        border: Border.all(
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: .13),
+        ),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            onTap: onEdit,
+            child: SizedBox(
+              height: 194,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: image == null
+                        ? const Padding(
+                            padding: EdgeInsets.fromLTRB(50, 62, 50, 24),
+                            child: _GarageCarFallback(),
+                          )
+                        : Image.network(
+                            image,
+                            fit: BoxFit.cover,
+                            alignment: Alignment.center,
+                            errorBuilder: (_, _, _) =>
+                                const _GarageCarFallback(),
+                          ),
+                  ),
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withValues(alpha: .48),
+                            Colors.transparent,
+                            const Color(0xE610222C),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 18,
+                    top: 16,
+                    right: 56,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title.isEmpty ? vehicle.name : title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 21,
+                            color: Colors.white,
+                          ),
+                        ),
+                        Text(
+                          '${vehicle.year ?? 'Modèle'} · ${vehicle.energyType == 'electric'
+                              ? 'Électrique'
+                              : vehicle.energyType == 'hybrid'
+                              ? 'Hybride'
+                              : 'Thermique'}',
+                          style: const TextStyle(color: Colors.white70),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    right: 6,
+                    top: 4,
+                    child: IconButton(
+                      onPressed: onActions,
+                      icon: const Icon(
+                        Icons.more_horiz_rounded,
+                        color: Colors.white,
+                      ),
+                      tooltip: 'Actions véhicule',
+                    ),
+                  ),
+                  Positioned(
+                    left: 18,
+                    bottom: 14,
+                    child: Text(
+                      '${NumberFormat('#,##0', 'fr_FR').format(vehicle.currentMileageMeters ~/ 1000)} km au compteur',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (vehicle.archived)
+                    const Positioned(
+                      right: 16,
+                      bottom: 14,
+                      child: Chip(label: Text('Archivé')),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final count = constraints.maxWidth < 380 ? 2 : 4;
+                final stats = [
+                  (
+                    'DISTANCE',
+                    '${km.toStringAsFixed(0)} km',
+                    Icons.route_rounded,
+                  ),
+                  (
+                    'INDEMNITÉS',
+                    '${(earnedCents / 100).toStringAsFixed(0)} €',
+                    Icons.account_balance_wallet_outlined,
+                  ),
+                  (
+                    'RECHARGÉ',
+                    '${kwh.toStringAsFixed(0)} kWh',
+                    Icons.bolt_rounded,
+                  ),
+                  (
+                    'ÉNERGIE',
+                    '$chargeCount opération${chargeCount == 1 ? '' : 's'}',
+                    Icons.ev_station_outlined,
+                  ),
+                ];
+                return Column(
+                  children: [
+                    GridView.count(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      crossAxisCount: count,
+                      childAspectRatio: count == 2 ? 2.8 : 1.6,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 8,
+                      children: stats
+                          .map(
+                            (item) => _GarageStat(
+                              label: item.$1,
+                              value: item.$2,
+                              icon: item.$3,
+                            ),
+                          )
+                          .toList(),
+                    ),
+                    if (degradation != null) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          const Icon(Icons.battery_alert_outlined, size: 18),
+                          const SizedBox(width: 8),
+                          const Text('Santé batterie'),
+                          const Spacer(),
+                          Text(
+                            '${(100 - double.parse(degradation)).clamp(0, 100).toStringAsFixed(1)} %',
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 7),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value:
+                              (100 - double.parse(degradation)).clamp(0, 100) /
+                              100,
+                          minHeight: 7,
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GarageStat extends StatelessWidget {
+  const _GarageStat({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+  final String label, value;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(9),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: .055),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Row(
+      children: [
+        Icon(icon, size: 16, color: const Color(0xFF74DECF)),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 8,
+                  letterSpacing: .6,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white60,
+                ),
+              ),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _GarageCarFallback extends StatelessWidget {
+  const _GarageCarFallback();
+  @override
+  Widget build(BuildContext context) =>
+      const CustomPaint(painter: _GarageCarPainter());
+}
+
+class _GarageCarPainter extends CustomPainter {
+  const _GarageCarPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = math.min(size.width / 280, size.height / 120);
+    final x = (size.width - 270 * scale) / 2;
+    final y = (size.height - 110 * scale) / 2;
+    final body = Path()
+      ..moveTo(x + 10 * scale, y + 75 * scale)
+      ..lineTo(x + 32 * scale, y + 62 * scale)
+      ..lineTo(x + 70 * scale, y + 55 * scale)
+      ..lineTo(x + 95 * scale, y + 28 * scale)
+      ..quadraticBezierTo(
+        x + 102 * scale,
+        y + 18 * scale,
+        x + 120 * scale,
+        y + 18 * scale,
+      )
+      ..lineTo(x + 188 * scale, y + 20 * scale)
+      ..lineTo(x + 222 * scale, y + 55 * scale)
+      ..lineTo(x + 256 * scale, y + 62 * scale)
+      ..quadraticBezierTo(
+        x + 270 * scale,
+        y + 66 * scale,
+        x + 266 * scale,
+        y + 88 * scale,
+      )
+      ..lineTo(x + 16 * scale, y + 88 * scale)
+      ..close();
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(x + 20 * scale, y + 82 * scale, 230 * scale, 11 * scale),
+        Radius.circular(6 * scale),
+      ),
+      Paint()..color = const Color(0xFF73D7C8),
+    );
+    canvas.drawPath(body, Paint()..color = const Color(0xFF91E0D3));
+    canvas.drawPath(
+      Path()
+        ..moveTo(x + 82 * scale, y + 55 * scale)
+        ..lineTo(x + 103 * scale, y + 30 * scale)
+        ..lineTo(x + 147 * scale, y + 30 * scale)
+        ..lineTo(x + 147 * scale, y + 55 * scale)
+        ..close(),
+      Paint()..color = const Color(0xFF1A3546),
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(x + 155 * scale, y + 30 * scale)
+        ..lineTo(x + 185 * scale, y + 31 * scale)
+        ..lineTo(x + 210 * scale, y + 55 * scale)
+        ..close(),
+      Paint()..color = const Color(0xFF1A3546),
+    );
+    for (final wheelX in [x + 68 * scale, x + 210 * scale]) {
+      canvas.drawCircle(
+        Offset(wheelX, y + 85 * scale),
+        18 * scale,
+        Paint()..color = const Color(0xFF101923),
+      );
+      canvas.drawCircle(
+        Offset(wheelX, y + 85 * scale),
+        9 * scale,
+        Paint()..color = const Color(0xFFB4C7C8),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _GarageCarPainter oldDelegate) => false;
+}
+
+class _CompactVehicleCard extends ConsumerWidget {
+  const _CompactVehicleCard({
+    required this.vehicle,
+    required this.onEdit,
+    required this.onActions,
+  });
+  final Vehicle vehicle;
+  final VoidCallback onEdit, onActions;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Card(
+    margin: const EdgeInsets.only(bottom: 8),
+    child: ListTile(
+      onTap: onEdit,
+      leading: CircleAvatar(
+        child: Icon(
+          vehicle.energyType == 'electric'
+              ? Icons.bolt_rounded
+              : Icons.directions_car_filled_rounded,
+        ),
+      ),
+      title: Text(vehicle.name),
+      subtitle: Text(
+        '${vehicle.brand} ${vehicle.model}${vehicle.archived ? ' · Archivé' : ''}',
+      ),
+      trailing: IconButton(
+        onPressed: onActions,
+        tooltip: 'Actions véhicule',
+        icon: const Icon(Icons.more_vert_rounded),
+      ),
+    ),
+  );
 }

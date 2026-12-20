@@ -7,6 +7,7 @@ import '../../../core/database/app_database.dart';
 import '../../loyalty/presentation/loyalty_providers.dart';
 import '../../energy/presentation/energy_providers.dart';
 import '../../trips/presentation/trips_providers.dart';
+import '../../vehicles/presentation/vehicles_providers.dart';
 
 class ProfitabilityScreen extends ConsumerWidget {
   const ProfitabilityScreen({super.key});
@@ -49,70 +50,144 @@ class ProfitabilityScreen extends ConsumerWidget {
   }
 
   Future<void> _showExpenseDialog(BuildContext context, WidgetRef ref) async {
-    final vehicleController = TextEditingController();
+    final cars = ref.read(activeVehiclesProvider).valueOrNull ?? const [];
+    if (cars.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ajoutez un véhicule avant une dépense.')),
+      );
+      return;
+    }
     final amountController = TextEditingController();
     final descriptionController = TextEditingController();
+    final mileageController = TextEditingController();
+    var vehicleId = cars.first.id;
+    var expenseType = 'lease';
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Dépense véhicule'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: vehicleController,
-              decoration: const InputDecoration(
-                labelText: 'Identifiant véhicule',
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Dépense véhicule'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: vehicleId,
+                decoration: const InputDecoration(labelText: 'Véhicule'),
+                items: cars
+                    .map(
+                      (car) => DropdownMenuItem(
+                        value: car.id,
+                        child: Text(car.name),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) setDialogState(() => vehicleId = value);
+                },
               ),
-            ),
-            TextField(
-              controller: amountController,
-              decoration: const InputDecoration(labelText: 'Montant (€)'),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: expenseType,
+                decoration: const InputDecoration(labelText: 'Type de dépense'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'lease',
+                    child: Text('Mensualité de leasing'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'mileage_penalty',
+                    child: Text('Pénalité kilométrique'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'other',
+                    child: Text('Autre dépense'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setDialogState(() => expenseType = value);
+                },
               ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: amountController,
+                decoration: InputDecoration(
+                  labelText: expenseType == 'lease'
+                      ? 'Mensualité payée (€)'
+                      : 'Montant payé (€)',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+              if (expenseType == 'mileage_penalty') ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: mileageController,
+                  decoration: const InputDecoration(
+                    labelText: 'Kilométrage au déclenchement (facultatif)',
+                  ),
+                  keyboardType: TextInputType.number,
+                ),
+              ],
+              const SizedBox(height: 10),
+              TextField(
+                controller: descriptionController,
+                decoration: InputDecoration(
+                  labelText: expenseType == 'lease'
+                      ? 'Contrat / période'
+                      : 'Description',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Annuler'),
             ),
-            TextField(
-              controller: descriptionController,
-              decoration: const InputDecoration(labelText: 'Description'),
+            FilledButton(
+              onPressed: () async {
+                final amountCents =
+                    ((double.tryParse(
+                                  amountController.text.replaceAll(',', '.'),
+                                ) ??
+                                0) *
+                            100)
+                        .round();
+                if (amountCents <= 0) return;
+                await ref
+                    .read(loyaltyRepositoryProvider)
+                    .insertExpense(
+                      VehicleExpensesCompanion.insert(
+                        id: 'expense-${DateTime.now().microsecondsSinceEpoch}',
+                        vehicleId: vehicleId,
+                        expenseType: expenseType,
+                        amountCents: amountCents,
+                        expenseDate: DateTime.now(),
+                        mileageMeters: mileageController.text.trim().isEmpty
+                            ? const Value.absent()
+                            : Value(
+                                ((double.tryParse(
+                                              mileageController.text.trim(),
+                                            ) ??
+                                            0) *
+                                        1000)
+                                    .round(),
+                              ),
+                        description: Value(descriptionController.text.trim()),
+                      ),
+                    );
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+              },
+              child: const Text('Ajouter'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final vehicleId = vehicleController.text.trim();
-              final amountCents =
-                  ((double.tryParse(
-                                amountController.text.replaceAll(',', '.'),
-                              ) ??
-                              0) *
-                          100)
-                      .round();
-              if (vehicleId.isEmpty || amountCents <= 0) return;
-              await ref
-                  .read(loyaltyRepositoryProvider)
-                  .insertExpense(
-                    VehicleExpensesCompanion.insert(
-                      id: 'expense-${DateTime.now().microsecondsSinceEpoch}',
-                      vehicleId: vehicleId,
-                      expenseType: 'other',
-                      amountCents: amountCents,
-                      expenseDate: DateTime.now(),
-                      description: Value(descriptionController.text.trim()),
-                    ),
-                  );
-              if (dialogContext.mounted) Navigator.pop(dialogContext);
-            },
-            child: const Text('Ajouter'),
-          ),
-        ],
       ),
     );
+    amountController.dispose();
+    descriptionController.dispose();
+    mileageController.dispose();
   }
 
   Future<void> _showLoyaltyDialog(BuildContext context, WidgetRef ref) async {

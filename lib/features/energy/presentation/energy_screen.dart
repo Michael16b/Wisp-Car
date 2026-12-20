@@ -37,6 +37,7 @@ class EnergyScreen extends ConsumerWidget {
                       : 'Recharge · ${(x.energyWh! / 1000).toStringAsFixed(1)} kWh',
                   x.amountPaidCents ?? x.estimatedAmountCents ?? 0,
                   Icons.bolt_rounded,
+                  loyaltyCents: x.loyaltyValueCents,
                 ),
               ),
               ...fuels.map(
@@ -46,6 +47,7 @@ class EnergyScreen extends ConsumerWidget {
                   'Plein · ${(x.quantityMl / 1000).toStringAsFixed(1)} L',
                   x.totalPaidCents,
                   Icons.local_gas_station_rounded,
+                  loyaltyCents: 0,
                 ),
               ),
             ]..sort((a, b) => b.date.compareTo(a.date));
@@ -122,7 +124,7 @@ class EnergyScreen extends ConsumerWidget {
                             leading: CircleAvatar(child: Icon(entry.icon)),
                             title: Text(entry.title),
                             subtitle: Text(
-                              '${car?.name ?? 'Véhicule'} · ${entry.date.day.toString().padLeft(2, '0')}/${entry.date.month.toString().padLeft(2, '0')}/${entry.date.year}',
+                              '${car?.name ?? 'Véhicule'} · ${entry.date.day.toString().padLeft(2, '0')}/${entry.date.month.toString().padLeft(2, '0')}/${entry.date.year}${entry.loyaltyCents > 0 ? ' · +${(entry.loyaltyCents / 100).toStringAsFixed(2)} € cagnotte' : ''}',
                             ),
                             trailing: Text(
                               '${(entry.cents / 100).toStringAsFixed(2)} €',
@@ -131,19 +133,37 @@ class EnergyScreen extends ConsumerWidget {
                         );
                       }),
                     const SizedBox(height: 20),
-                    Text(
-                      'Trajets récents',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 8),
-                    if (trips.isEmpty)
-                      const Card(
-                        child: ListTile(
-                          leading: Icon(Icons.route_outlined),
-                          title: Text('Aucun trajet enregistré'),
-                          subtitle: Text(
-                            'Ajoutez un déplacement pour calculer distance et indemnités.',
+                    if (trips.isNotEmpty) ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Vos déplacements',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
                           ),
+                          Text(
+                            '${trips.length} trajet${trips.length == 1 ? '' : 's'}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    if (trips.isEmpty)
+                      Card(
+                        child: ListTile(
+                          leading: const CircleAvatar(
+                            child: Icon(Icons.route_rounded),
+                          ),
+                          title: const Text(
+                            'Commencez votre carnet de trajets',
+                          ),
+                          subtitle: const Text(
+                            'Chaque déplacement calcule vos indemnités et son coût énergétique.',
+                          ),
+                          trailing: const Icon(Icons.arrow_forward_rounded),
+                          onTap: () => context.push('/trips/new'),
                         ),
                       )
                     else
@@ -252,11 +272,13 @@ class _EnergyEntry {
     this.vehicleId,
     this.title,
     this.cents,
-    this.icon,
-  );
+    this.icon, {
+    required this.loyaltyCents,
+  });
   final DateTime date;
   final String vehicleId, title;
   final int cents;
+  final int loyaltyCents;
   final IconData icon;
 }
 
@@ -272,6 +294,8 @@ class _EnergyFormState extends State<_EnergyForm> {
   final _form = GlobalKey<FormState>();
   final _quantity = TextEditingController();
   final _amount = TextEditingController();
+  final _loyalty = TextEditingController();
+  final _batteryPercent = TextEditingController();
   final _mileage = TextEditingController();
   String _vehicle = '';
   bool _electric = true;
@@ -287,6 +311,8 @@ class _EnergyFormState extends State<_EnergyForm> {
   void dispose() {
     _quantity.dispose();
     _amount.dispose();
+    _loyalty.dispose();
+    _batteryPercent.dispose();
     _mileage.dispose();
     super.dispose();
   }
@@ -299,6 +325,8 @@ class _EnergyFormState extends State<_EnergyForm> {
     final now = DateTime.now();
     final qty = _number(_quantity.text);
     final paid = (_number(_amount.text) * 100).round();
+    final loyaltyCents = (_number(_loyalty.text) * 100).round();
+    final batteryEnd = _number(_batteryPercent.text);
     final id = 'energy-${now.microsecondsSinceEpoch}';
     if (_electric) {
       await widget.ref
@@ -310,6 +338,10 @@ class _EnergyFormState extends State<_EnergyForm> {
               sessionDate: now,
               energyWh: Value((qty * 1000).round()),
               amountPaidCents: Value(paid),
+              loyaltyValueCents: Value(loyaltyCents),
+              batteryEndPermille: batteryEnd <= 0
+                  ? const Value.absent()
+                  : Value((batteryEnd.clamp(0, 100) * 10).round()),
             ),
           );
     } else {
@@ -352,6 +384,12 @@ class _EnergyFormState extends State<_EnergyForm> {
               _electric ? 'Ajouter une recharge' : 'Ajouter un plein',
               style: Theme.of(context).textTheme.titleLarge,
             ),
+            const SizedBox(height: 12),
+            _ChargeMotion(
+              electric: _electric,
+              energyKwh: _electric ? _number(_quantity.text) : 0,
+              batteryPercent: _number(_batteryPercent.text),
+            ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               initialValue: _vehicle,
@@ -384,6 +422,7 @@ class _EnergyFormState extends State<_EnergyForm> {
               validator: (v) => _number(v ?? '') > 0
                   ? null
                   : 'Saisissez une quantité positive',
+              onChanged: (_) => setState(() {}),
             ),
             if (!_electric) ...[
               const SizedBox(height: 12),
@@ -405,6 +444,34 @@ class _EnergyFormState extends State<_EnergyForm> {
               validator: (v) =>
                   _number(v ?? '') >= 0 ? null : 'Montant invalide',
             ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _loyalty,
+              decoration: const InputDecoration(
+                labelText: 'Valeur de la cagnotte gagnée (€)',
+                helperText:
+                    'Facultatif · indiquez la valeur réellement créditée.',
+              ),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+            if (_electric) ...[
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _batteryPercent,
+                decoration: const InputDecoration(
+                  labelText: 'Batterie après recharge (%)',
+                  helperText:
+                      'Facultatif · améliore l’estimation de l’autonomie.',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
             const SizedBox(height: 20),
             FilledButton(
               onPressed: _saving ? null : _save,
@@ -413,6 +480,113 @@ class _EnergyFormState extends State<_EnergyForm> {
           ],
         ),
       ),
+    ),
+  );
+}
+
+class _ChargeMotion extends StatefulWidget {
+  const _ChargeMotion({
+    required this.electric,
+    required this.energyKwh,
+    required this.batteryPercent,
+  });
+  final bool electric;
+  final double energyKwh;
+  final double batteryPercent;
+  @override
+  State<_ChargeMotion> createState() => _ChargeMotionState();
+}
+
+class _ChargeMotionState extends State<_ChargeMotion>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _motion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2600),
+  )..repeat(reverse: true);
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: widget.electric ? 112 : 84,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.primary.withValues(alpha: .07),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: .13),
+      ),
+    ),
+    child: Column(
+      children: [
+        Expanded(
+          child: AnimatedBuilder(
+            animation: _motion,
+            builder: (context, _) => Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned(
+                  left: 14,
+                  right: 56,
+                  top: 40,
+                  child: Container(
+                    height: 2,
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.primary.withValues(alpha: .25),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment(-.85 + _motion.value * .62, .35),
+                  child: Icon(
+                    Icons.directions_car_filled_rounded,
+                    size: 34,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+                const Positioned(
+                  right: 6,
+                  child: Icon(Icons.ev_station_rounded, size: 43),
+                ),
+                if (widget.electric)
+                  Align(
+                    alignment: const Alignment(0, -0.9),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.battery_charging_full_rounded,
+                          size: 17,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          widget.batteryPercent > 0
+                              ? '${widget.batteryPercent.round()} %'
+                              : '${widget.energyKwh.toStringAsFixed(1)} kWh',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        Text(
+          widget.electric
+              ? 'La voiture rejoint la borne'
+              : 'Le plein est ajouté au suivi du véhicule',
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+        ),
+      ],
     ),
   );
 }

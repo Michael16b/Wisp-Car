@@ -18,7 +18,6 @@ import '../../vehicles/data/sketchfab_catalog.dart';
 
 const _mint = Color(0xFF52E0A7);
 const _aqua = Color(0xFF73DDF1);
-const _ink = Color(0xFF09131F);
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -101,10 +100,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
 
     final cars = vehicles.valueOrNull ?? const <Vehicle>[];
     if (cars.isEmpty) {
-      return _FirstCarView(onAdd: () => context.push('/vehicles/new'));
+      return _FirstCarView(
+        onAdd: () => context.push('/vehicles/new?setup=true'),
+      );
     }
 
     final car = cars.first;
+    final carImage = show3dVehicle
+        ? null
+        : ref
+              .watch(vehicleImageProvider('${car.brand} ${car.model}'))
+              .valueOrNull;
     final platformSupportsViewer =
         !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
@@ -257,6 +263,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                     vehicle: car,
                     motion: _carMotion,
                     show3d: show3dVehicle,
+                    imageUrl: carImage,
                     sketchfabModel: sketchfab,
                     rangeKm: rangeKm,
                     batteryPercent: batteryPermille == null
@@ -323,7 +330,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                         physics: const NeverScrollableScrollPhysics(),
                         mainAxisSpacing: 10,
                         crossAxisSpacing: 10,
-                        childAspectRatio: wide ? 1.1 : 1.25,
+                        childAspectRatio: wide ? 1.55 : 1.25,
                         children: tiles,
                       );
                     },
@@ -432,6 +439,7 @@ class _VehicleShowcase extends StatelessWidget {
     required this.vehicle,
     required this.motion,
     required this.show3d,
+    required this.imageUrl,
     required this.sketchfabModel,
     required this.rangeKm,
     required this.batteryPercent,
@@ -440,6 +448,7 @@ class _VehicleShowcase extends StatelessWidget {
   final Vehicle vehicle;
   final Animation<double> motion;
   final bool show3d;
+  final String? imageUrl;
   final SketchfabModel? sketchfabModel;
   final int? rangeKm;
   final int? batteryPercent;
@@ -595,7 +604,17 @@ class _VehicleShowcase extends StatelessWidget {
                             );
                           },
                         )
-                      : CustomPaint(painter: _CarPainter(angle: 0)),
+                      : imageUrl != null
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 44),
+                          child: Image.network(
+                            imageUrl!,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) =>
+                                const _FlatCarIllustration(),
+                          ),
+                        )
+                      : const _FlatCarIllustration(),
                 ),
               ),
               Positioned(
@@ -880,77 +899,334 @@ class _FirstCarView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 24),
-            Row(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Image.asset(
-                    'assets/brand/wisp-car-icon.png',
-                    width: 42,
-                    height: 42,
-                  ),
+                Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.asset(
+                        'assets/brand/wisp-car-icon.png',
+                        width: 42,
+                        height: 42,
+                      ),
+                    ),
+                    const SizedBox(width: 11),
+                    Text(
+                      'Wisp Car',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.titleLarge?.copyWith(fontSize: 20),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 11),
-                Text(
-                  'Wisp Car',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(fontSize: 20),
+                const SizedBox(height: 30),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFF173747),
+                        Color(0xFF0D252B),
+                        Color(0xFF112132),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(32),
+                    border: Border.all(color: _aqua.withValues(alpha: .14)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: _mint.withValues(alpha: .13),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Icon(
+                              Icons.auto_awesome_rounded,
+                              color: _mint,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          const Text(
+                            'CONFIGURATION DE VOTRE ESPACE',
+                            style: TextStyle(
+                              color: _mint,
+                              fontSize: 11,
+                              letterSpacing: 1.25,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 22),
+                      Text(
+                        'Tout commence\navec votre voiture.',
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(
+                              fontSize: 38,
+                              height: 1.03,
+                              letterSpacing: -1,
+                            ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'En quelques étapes, Wisp Car prépare votre garage, votre suivi des trajets et le calcul de vos frais.',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontSize: 15,
+                          height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      const SizedBox(
+                        height: 125,
+                        width: double.infinity,
+                        child: _OnboardingCar(),
+                      ),
+                      const SizedBox(height: 20),
+                      const _SetupBenefit(
+                        icon: Icons.route_rounded,
+                        title: 'Trajets et indemnités',
+                        detail: 'Départs, distances, remboursements',
+                      ),
+                      const SizedBox(height: 10),
+                      const _SetupBenefit(
+                        icon: Icons.bolt_rounded,
+                        title: 'Coût réel de la voiture',
+                        detail: 'Énergie, dépenses et cagnottes',
+                      ),
+                      const SizedBox(height: 22),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: onAdd,
+                          icon: const Icon(Icons.arrow_forward_rounded),
+                          label: const Text('Configurer mon espace'),
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 17),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Center(
+                        child: Text(
+                          'Vos données restent sur cet appareil.',
+                          style: TextStyle(
+                            color: Color(0xFF9BAABD),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
-            const Spacer(),
-            Container(
-              width: 68,
-              height: 68,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(22),
-                gradient: const LinearGradient(colors: [_mint, _aqua]),
-              ),
-              child: const Icon(
-                Icons.directions_car_filled_rounded,
-                size: 34,
-                color: _ink,
-              ),
-            ),
-            const SizedBox(height: 22),
-            Text(
-              'On commence par\nvotre voiture.',
-              style: Theme.of(
-                context,
-              ).textTheme.headlineMedium?.copyWith(fontSize: 36, height: 1.08),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Choisissez votre modèle et Wisp Car préparera votre espace. Vous pourrez compléter les détails plus tard.',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(fontSize: 15, height: 1.5),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: onAdd,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Ajouter ma voiture'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
-              ),
-            ),
-            const Spacer(flex: 2),
-          ],
+          ),
         ),
       ),
     ),
   );
+}
+
+class _SetupBenefit extends StatelessWidget {
+  const _SetupBenefit({
+    required this.icon,
+    required this.title,
+    required this.detail,
+  });
+  final IconData icon;
+  final String title;
+  final String detail;
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(icon, size: 18, color: _aqua),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text(
+              detail,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF9BAABD)),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+class _OnboardingCar extends StatefulWidget {
+  const _OnboardingCar();
+  @override
+  State<_OnboardingCar> createState() => _OnboardingCarState();
+}
+
+class _OnboardingCarState extends State<_OnboardingCar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2200),
+  )..repeat(reverse: true);
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    builder: (context, child) => Transform.translate(
+      offset: Offset(
+        math.sin(_controller.value * math.pi * 2) * 7,
+        math.sin(_controller.value * math.pi) * -4,
+      ),
+      child: child,
+    ),
+    child: const CustomPaint(painter: _FlatCarPainter()),
+  );
+}
+
+class _FlatCarIllustration extends StatelessWidget {
+  const _FlatCarIllustration();
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: const _FlatCarPainter(),
+    child: const SizedBox.expand(),
+  );
+}
+
+class _FlatCarPainter extends CustomPainter {
+  const _FlatCarPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final unit = size.width / 280;
+    final left = size.width * .08;
+    final top = size.height * .18;
+    final width = size.width * .84;
+    final height = size.height * .58;
+    canvas.drawOval(
+      Rect.fromLTWH(
+        left + 16 * unit,
+        top + height * .78,
+        width - 32 * unit,
+        14 * unit,
+      ),
+      Paint()..color = const Color(0x55000000),
+    );
+    final body = Path()
+      ..moveTo(left, top + height * .64)
+      ..quadraticBezierTo(
+        left + 6 * unit,
+        top + height * .50,
+        left + 27 * unit,
+        top + height * .45,
+      )
+      ..lineTo(left + 58 * unit, top + height * .39)
+      ..lineTo(left + 82 * unit, top + height * .12)
+      ..quadraticBezierTo(
+        left + 90 * unit,
+        top + height * .02,
+        left + 112 * unit,
+        top + height * .02,
+      )
+      ..lineTo(left + width * .64, top + height * .10)
+      ..quadraticBezierTo(
+        left + width * .71,
+        top + height * .13,
+        left + width * .77,
+        top + height * .42,
+      )
+      ..lineTo(left + width - 12 * unit, top + height * .47)
+      ..quadraticBezierTo(
+        left + width,
+        top + height * .52,
+        left + width,
+        top + height * .64,
+      )
+      ..lineTo(left + width - 5 * unit, top + height * .84)
+      ..lineTo(left + 8 * unit, top + height * .84)
+      ..close();
+    canvas.drawPath(body, Paint()..color = const Color(0xFF72D7CB));
+    final windows = Path()
+      ..moveTo(left + 66 * unit, top + height * .39)
+      ..lineTo(left + 88 * unit, top + height * .12)
+      ..quadraticBezierTo(
+        left + 92 * unit,
+        top + height * .08,
+        left + 108 * unit,
+        top + height * .08,
+      )
+      ..lineTo(left + 124 * unit, top + height * .10)
+      ..lineTo(left + 124 * unit, top + height * .39)
+      ..close()
+      ..moveTo(left + 130 * unit, top + height * .10)
+      ..lineTo(left + width * .61, top + height * .15)
+      ..quadraticBezierTo(
+        left + width * .66,
+        top + height * .17,
+        left + width * .70,
+        top + height * .39,
+      )
+      ..close();
+    canvas.drawPath(windows, Paint()..color = const Color(0xFF153348));
+    for (final x in [left + width * .24, left + width * .75]) {
+      canvas.drawCircle(
+        Offset(x, top + height * .77),
+        17 * unit,
+        Paint()..color = const Color(0xFF101A27),
+      );
+      canvas.drawCircle(
+        Offset(x, top + height * .77),
+        8 * unit,
+        Paint()..color = const Color(0xFF9AB4B7),
+      );
+      canvas.drawCircle(
+        Offset(x, top + height * .77),
+        3 * unit,
+        Paint()..color = const Color(0xFF405766),
+      );
+    }
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(left + 7 * unit, top + height * .57, 14 * unit, 8 * unit),
+        Radius.circular(4 * unit),
+      ),
+      Paint()..color = const Color(0xFFFFE9A5),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          left + width - 18 * unit,
+          top + height * .57,
+          11 * unit,
+          8 * unit,
+        ),
+        Radius.circular(4 * unit),
+      ),
+      Paint()..color = const Color(0xFFFF8578),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _FlatCarPainter oldDelegate) => false;
 }
 
 class _CarPainter extends CustomPainter {

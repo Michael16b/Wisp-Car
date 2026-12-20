@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/native.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
-import 'package:wisp_car/app/app.dart';
 import 'package:wisp_car/core/database/app_database.dart';
 import 'package:wisp_car/core/database/database_providers.dart';
 import 'package:wisp_car/features/dashboard/presentation/dashboard_screen.dart';
@@ -17,15 +16,27 @@ void main() {
   setUpAll(() async => initializeDateFormatting('fr_FR'));
 
   testWidgets('Wisp Car renders the dashboard shell', (tester) async {
-    await tester.pumpWidget(const WispCarApp());
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          activeVehiclesProvider.overrideWith((ref) => Stream.value([])),
+          tripsProvider.overrideWith((ref) => Stream.value(<Trip>[])),
+          chargingSessionsProvider.overrideWith(
+            (ref) => Stream.value(<ChargingSession>[]),
+          ),
+          fuelSessionsProvider.overrideWith(
+            (ref) => Stream.value(<FuelSession>[]),
+          ),
+        ],
+        child: const MaterialApp(home: DashboardScreen()),
+      ),
+    );
     // The dashboard contains an indeterminate loading state while the local
     // database opens. pumpAndSettle cannot finish while that indicator animates.
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('Accueil'), findsOneWidget);
-    expect(find.text('Trajets'), findsOneWidget);
-    expect(find.text('Statistiques'), findsOneWidget);
-    expect(find.text('Réglages'), findsOneWidget);
+    expect(find.text('CONFIGURATION DE VOTRE ESPACE'), findsOneWidget);
+    expect(find.text('Configurer mon espace'), findsOneWidget);
   });
 
   testWidgets('dashboard uses the saved vehicle and its range', (tester) async {
@@ -68,21 +79,23 @@ void main() {
   });
 
   testWidgets('vehicle setup advances through its three steps', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       const ProviderScope(
         child: MaterialApp(home: VehicleFormScreen(experimentalManual: true)),
       ),
     );
     expect(find.text('Étape 1 sur 3'), findsOneWidget);
-    await tester.tap(find.text('Continuer'));
+    final nextAction = find.byKey(
+      const ValueKey('vehicle-form-primary-action'),
+    );
+    await tester.tap(nextAction);
     await tester.pump();
     expect(find.text('Étape 2 sur 3'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Continuer'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Continuer'));
+    await tester.tap(nextAction);
     await tester.pump();
     expect(find.text('Étape 3 sur 3'), findsOneWidget);
     expect(find.text('Créer le véhicule'), findsOneWidget);

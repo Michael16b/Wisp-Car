@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/database/app_database.dart';
@@ -16,6 +17,9 @@ import '../features/backup/presentation/backup_screen.dart';
 import '../features/vehicles/presentation/vehicle_form_screen.dart';
 import '../features/vehicles/presentation/vehicles_screen.dart';
 import '../features/vehicles/presentation/sketchfab_connect_screen.dart';
+import '../features/vehicles/presentation/vehicles_providers.dart';
+import '../features/mileage/presentation/mileage_settings_screen.dart';
+import '../features/loyalty/presentation/loyalty_cards_screen.dart';
 
 final appRouter = GoRouter(
   initialLocation: '/',
@@ -34,6 +38,14 @@ final appRouter = GoRouter(
       builder: (context, state) => const TripFormScreen(),
     ),
     GoRoute(path: '/energy', redirect: (context, state) => '/trips'),
+    GoRoute(
+      path: '/settings/mileage',
+      builder: (context, state) => const MileageSettingsScreen(),
+    ),
+    GoRoute(
+      path: '/loyalty/cards',
+      builder: (context, state) => const LoyaltyCardsScreen(),
+    ),
     GoRoute(
       path: '/settings/sketchfab',
       builder: (context, state) => const SketchfabConnectScreen(),
@@ -54,6 +66,7 @@ final appRouter = GoRouter(
       path: '/vehicles/new',
       builder: (context, state) => VehicleFormScreen(
         experimentalManual: state.uri.queryParameters['mode'] == 'manual',
+        onboarding: state.uri.queryParameters['setup'] == 'true',
       ),
     ),
     GoRoute(
@@ -108,7 +121,7 @@ final appRouter = GoRouter(
   ],
 );
 
-class WispNavigationShell extends StatelessWidget {
+class WispNavigationShell extends ConsumerWidget {
   const WispNavigationShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
@@ -137,14 +150,21 @@ class WispNavigationShell extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final vehicles = ref.watch(activeVehiclesProvider);
+    final initializing =
+        navigationShell.currentIndex == 0 &&
+        (vehicles.isLoading && !vehicles.hasValue ||
+            vehicles.valueOrNull?.isEmpty == true);
     return Scaffold(
       body: navigationShell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: navigationShell.goBranch,
-        destinations: destinations,
-      ),
+      bottomNavigationBar: initializing
+          ? null
+          : NavigationBar(
+              selectedIndex: navigationShell.currentIndex,
+              onDestinationSelected: navigationShell.goBranch,
+              destinations: destinations,
+            ),
     );
   }
 }
