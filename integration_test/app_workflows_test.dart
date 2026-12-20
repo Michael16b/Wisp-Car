@@ -48,7 +48,7 @@ void main() {
       await SettingsRepository(database).getJson('theme_mode'),
       contains('light'),
     );
-    await _scrollSettingsTileIntoTapArea(tester, 'Barème kilométrique');
+    await _scrollTileIntoTapArea(tester, 'Barème kilométrique');
     await tester.tap(find.text('Barème kilométrique'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     await tester.tap(find.text('Usage professionnel'));
@@ -85,9 +85,10 @@ void main() {
     await tester.pageBack();
     await tester.pump(const Duration(milliseconds: 450));
 
-    await _scrollSettingsTileIntoTapArea(tester, 'Cartes de fidélité');
+    await _scrollTileIntoTapArea(tester, 'Cartes de fidélité');
     await tester.tap(find.text('Cartes de fidélité'));
     await tester.pump(const Duration(milliseconds: 450));
+    await _scrollSettingsTileIntoTapArea(tester, 'TotalEnergies');
     await tester.tap(find.text('TotalEnergies').last);
     await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(find.text('Créer la carte'));
@@ -99,7 +100,7 @@ void main() {
     await tester.pageBack();
     await tester.pump(const Duration(milliseconds: 450));
 
-    await _scrollSettingsTileIntoTapArea(
+    await _scrollTileIntoTapArea(
       tester,
       'Créer un véhicule manuellement',
     );
@@ -112,7 +113,7 @@ void main() {
       contains('true'),
     );
 
-    await _scrollSettingsTileIntoTapArea(tester, 'Configurer un véhicule');
+    await _scrollTileIntoTapArea(tester, 'Configurer un véhicule');
     await tester.tap(find.text('Configurer un véhicule'));
     await tester.pump(const Duration(milliseconds: 450));
     await tester.enterText(
@@ -313,7 +314,7 @@ void main() {
 
     await tester.tap(find.text('Réglages').last);
     await tester.pump(const Duration(milliseconds: 450));
-    await _scrollSettingsTileIntoTapArea(tester, 'Devise et unités');
+    await _scrollTileIntoTapArea(tester, 'Devise et unités');
     await tester.tap(find.text('Devise et unités'));
     await tester.pump(const Duration(milliseconds: 450));
     final distanceUnits = find.byType(DropdownButtonFormField<String>).first;
@@ -332,7 +333,7 @@ void main() {
 
     // Garage design and compact layouts both render, and archive/restore/delete
     // actions update the actual vehicle records.
-    await _scrollSettingsTileIntoTapArea(tester, 'Mes véhicules');
+    await _scrollTileIntoTapArea(tester, 'Mes véhicules');
     await tester.tap(find.text('Mes véhicules'));
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Design'), findsOneWidget);
@@ -387,7 +388,7 @@ void main() {
   });
 }
 
-Future<void> _scrollSettingsTileIntoTapArea(
+Future<void> _scrollTileIntoTapArea(
   WidgetTester tester,
   String title,
 ) async {
