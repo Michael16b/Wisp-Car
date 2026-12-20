@@ -130,7 +130,7 @@ void main() {
     await tester.tap(find.text('LOA, loyer et kilométrage'));
     await tester.pump(const Duration(milliseconds: 250));
     await tester.ensureVisible(find.text('Véhicule en LOA / LLD'));
-    await tester.tap(find.text('Véhicule en LOA / LLD'));
+    await tester.tap(find.byType(Switch).last);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.ensureVisible(
       find.widgetWithText(TextFormField, 'Kilométrage actuel (km)'),
