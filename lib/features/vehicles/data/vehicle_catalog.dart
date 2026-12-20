@@ -5,8 +5,11 @@ import 'dart:io';
 /// Search is accent-insensitive so `e-C3` and `ë-C3` resolve identically.
 class VehicleCatalog {
   static const _evDbUrl = 'https://gaia-charge.github.io/evdb/v1/vehicles.json';
+  static const _brandLogoIndexUrl =
+      'https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/brands.json';
   static List<VehicleModel>? _electricVehicles;
   static List<String>? _makes;
+  static List<String>? _logoBrands;
 
   static String normalize(String value) => value
       .toLowerCase()
@@ -29,29 +32,10 @@ class VehicleCatalog {
       final vehicles = await _loadElectricVehicles();
       results.addAll(vehicles.map((item) => item.make));
     } catch (_) {}
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
-      final response = await (await client.getUrl(
-        Uri.https('vpic.nhtsa.dot.gov', '/api/vehicles/GetAllMakes', {
-          'format': 'json',
-        }),
-      )).close();
-      if (response.statusCode == 200) {
-        final rows =
-            (jsonDecode(await response.transform(utf8.decoder).join())
-                    as Map<String, dynamic>)['Results']
-                as List? ??
-            const [];
-        results.addAll(
-          rows
-              .map((row) => '${row['MakeName'] ?? ''}'.trim())
-              .where((name) => name.isNotEmpty),
-        );
-      }
+      results.addAll(await _loadLogoBrands());
     } catch (_) {
       // EVDB and the curated fallback list keep setup useful offline.
-    } finally {
-      client.close(force: true);
     }
     _makes = results.toList()
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
@@ -77,7 +61,8 @@ class VehicleCatalog {
       );
     } catch (_) {}
 
-    final isKnownMake = _fallbackMakes.any((make) {
+    final knownMakes = <String>{..._fallbackMakes, ...?_makes, ...?_logoBrands};
+    final isKnownMake = knownMakes.any((make) {
       final normalized = normalize(make);
       return normalized == term ||
           normalized.contains(term) ||
@@ -187,6 +172,30 @@ class VehicleCatalog {
           .toList();
     } catch (_) {
       return const [];
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static Future<List<String>> _loadLogoBrands() async {
+    if (_logoBrands != null) return _logoBrands!;
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final request = await client.getUrl(Uri.parse(_brandLogoIndexUrl));
+      request.headers.set(
+        HttpHeaders.userAgentHeader,
+        'WispCar/1.0 vehicle-brand-index',
+      );
+      final response = await request.close();
+      if (response.statusCode != 200) {
+        throw HttpException('Brand index HTTP ${response.statusCode}');
+      }
+      final payload =
+          jsonDecode(await response.transform(utf8.decoder).join())
+              as Map<String, dynamic>;
+      _logoBrands = payload.keys.toList()
+        ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      return _logoBrands!;
     } finally {
       client.close(force: true);
     }
