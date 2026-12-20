@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/preferences/tracking_units.dart';
 import '../../energy/presentation/energy_providers.dart';
 import '../../trips/presentation/trips_providers.dart';
 import '../../vehicles/presentation/vehicles_providers.dart';
@@ -23,6 +24,8 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     final charges = ref.watch(chargingSessionsProvider);
     final fuels = ref.watch(fuelSessionsProvider);
     final vehicles = ref.watch(activeVehiclesProvider);
+    final units =
+        ref.watch(trackingUnitsProvider).valueOrNull ?? const TrackingUnits();
     if ([
       trips,
       charges,
@@ -66,9 +69,9 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               (_vehicleId == null || item.vehicleId == _vehicleId),
         )
         .toList();
-    final km =
-        monthTrips.fold<int>(0, (sum, item) => sum + item.distanceMeters) /
-        1000;
+    final km = units.fromKm(
+      monthTrips.fold<int>(0, (sum, item) => sum + item.distanceMeters) / 1000,
+    );
     final earnedCents = monthTrips.fold<int>(
       0,
       (sum, item) => sum + item.reimbursedAmountCents,
@@ -88,16 +91,17 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       0,
       (sum, item) => sum + item.loyaltyValueCents,
     );
-    final kwh =
-        monthCharges.fold<int>(0, (sum, item) => sum + (item.energyWh ?? 0)) /
-        1000;
+    final kwh = units.fromKwh(
+      monthCharges.fold<int>(0, (sum, item) => sum + (item.energyWh ?? 0)) /
+          1000,
+    );
     final entries = <_MonthlyEntry>[
       ...monthTrips.map(
         (trip) => _MonthlyEntry(
           date: trip.tripDate,
           title: _routeName(trip),
           subtitle:
-              '${(trip.distanceMeters / 1000).toStringAsFixed(1)} km · ${trip.tripType == 'professional' ? 'Professionnel' : 'Personnel'}',
+              '${units.fromKm(trip.distanceMeters / 1000).toStringAsFixed(1)} ${units.distance} · ${trip.tripType == 'professional' ? 'Professionnel' : 'Personnel'}',
           icon: Icons.route_rounded,
           accent: const Color(0xFF61D8C3),
           paidCents: 0,
@@ -110,7 +114,8 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
         (charge) => _MonthlyEntry(
           date: charge.sessionDate,
           title: 'Recharge',
-          subtitle: '${((charge.energyWh ?? 0) / 1000).toStringAsFixed(1)} kWh',
+          subtitle:
+              '${units.fromKwh((charge.energyWh ?? 0) / 1000).toStringAsFixed(1)} ${units.energy}',
           icon: Icons.bolt_rounded,
           accent: const Color(0xFF66C9EC),
           paidCents: charge.amountPaidCents ?? charge.estimatedAmountCents ?? 0,
@@ -123,7 +128,8 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
         (fuel) => _MonthlyEntry(
           date: fuel.sessionDate,
           title: 'Plein de carburant',
-          subtitle: '${(fuel.quantityMl / 1000).toStringAsFixed(1)} litres',
+          subtitle:
+              '${units.fromLitres(fuel.quantityMl / 1000).toStringAsFixed(1)} ${units.volume}',
           icon: Icons.local_gas_station_rounded,
           accent: const Color(0xFFFFC56E),
           paidCents: fuel.totalPaidCents,
@@ -223,7 +229,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               final cards = [
                 _MetricCard(
                   label: 'KILOMÈTRES',
-                  value: '${km.toStringAsFixed(0)} km',
+                  value: '${km.toStringAsFixed(0)} ${units.distance}',
                   icon: Icons.route_rounded,
                   color: const Color(0xFF65D7EA),
                 ),
@@ -274,7 +280,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                           style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                         Text(
-                          '${kwh.toStringAsFixed(1)} kWh chargés · ${(loyaltyCents / 100).toStringAsFixed(2)} € de cagnotte',
+                          '${kwh.toStringAsFixed(1)} ${units.energy} chargés · ${(loyaltyCents / 100).toStringAsFixed(2)} € de cagnotte',
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
                       ],

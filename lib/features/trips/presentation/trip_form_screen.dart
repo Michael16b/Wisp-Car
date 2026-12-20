@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_providers.dart';
 import '../../../core/database/repositories.dart';
+import '../../../core/preferences/tracking_units.dart';
 import '../../mileage/domain/mileage_calculator.dart';
 import '../../mileage/domain/french_mileage_scale.dart';
 import '../../vehicles/presentation/vehicles_providers.dart';
@@ -42,6 +43,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
   Timer? _destinationSearchTimer;
   bool _routing = false;
   bool _saving = false;
+  TrackingUnits _units = const TrackingUnits();
 
   @override
   void initState() {
@@ -61,6 +63,18 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
     _date = trip?.tripDate ?? DateTime.now();
     _vehicleId = trip?.vehicleId ?? '';
     _tripType = trip?.tripType ?? 'professional';
+    _loadUnits();
+  }
+
+  Future<void> _loadUnits() async {
+    _units = await TrackingUnits.load(ref.read(appDatabaseProvider));
+    if (!mounted) return;
+    if (widget.trip != null) {
+      _distance.text = _units
+          .fromKm(widget.trip!.distanceMeters / 1000)
+          .toStringAsFixed(1);
+    }
+    setState(() {});
   }
 
   @override
@@ -305,7 +319,8 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
               as Map<String, dynamic>;
       final routes = payload['routes'] as List? ?? const [];
       if (routes.isNotEmpty && mounted) {
-        _distance.text = (((routes.first as Map)['distance'] as num) / 1000)
+        _distance.text = _units
+            .fromKm(((routes.first as Map)['distance'] as num) / 1000)
             .toStringAsFixed(1);
       }
     } catch (_) {
@@ -334,7 +349,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
     }
 
     setState(() => _saving = true);
-    final distanceKm = _parseDouble(_distance.text);
+    final distanceKm = _units.toKm(_parseDouble(_distance.text));
     final distanceMeters = (distanceKm * 1000).round();
     final rateEurosPerKm = _parseDouble(_rate.text);
     final reimbursedEuros = _parseDouble(_reimbursed.text);
@@ -347,15 +362,23 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
       } catch (_) {}
     }
     final scale = (preferences['scale'] as String?) ?? 'fiscal';
-    final previousAnnualKm =
+    final professionalUse = preferences['professionalUse'] as bool? ?? true;
+    final resetEachYear = preferences['resetEachFiscalYear'] as bool? ?? true;
+    final previousYear = (preferences['previousAnnualKmYear'] as num?)?.toInt();
+    final savedPreviousAnnualKm =
         (preferences['previousAnnualKm'] as num?)?.toInt() ?? 0;
+    final previousAnnualKm =
+        resetEachYear && previousYear != null && previousYear != _date.year
+        ? 0
+        : savedPreviousAnnualKm;
+    final electricUplift = preferences['electricUplift'] as bool? ?? true;
     final companyRate =
         (preferences['companyRateEuroPerKm'] as num?)?.toDouble() ?? .6;
     final yearlyTrips = await ref.read(tripRepositoryProvider).watchAll().first;
     final priorRecordedKm = yearlyTrips
         .where(
           (trip) =>
-              trip.tripDate.year == _date.year &&
+              (!resetEachYear || trip.tripDate.year == _date.year) &&
               !trip.tripDate.isAfter(_date) &&
               trip.tripType == 'professional' &&
               trip.id != widget.trip?.id,
@@ -366,7 +389,9 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
         .where((vehicle) => vehicle.id == _vehicleId)
         .firstOrNull;
     final isManualRate = _rate.text.trim().isNotEmpty;
-    final mileageCents = isManualRate
+    final mileageCents = !professionalUse && _tripType == 'professional'
+        ? 0
+        : isManualRate
         ? const MileageCalculator()
               .calculate(
                 MileageCalculationInput(
@@ -383,6 +408,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
             tripKm: distanceKm.round(),
             fiscalPower: chosenVehicle?.fiscalPower ?? 5,
             energyType: chosenVehicle?.energyType ?? 'thermal',
+            electricUpliftEnabled: electricUplift,
           );
 
     final snapshot = jsonEncode({
@@ -391,6 +417,9 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
       'rateMicroEurosPerKm':
           (isManualRate ? rateEurosPerKm : companyRate) * 1000000,
       'yearToDateKmBeforeTrip': yearToDateKm,
+      'annualReset': resetEachYear,
+      'electricUplift': electricUplift,
+      'professionalUse': professionalUse,
       'calculatedAt': DateTime.now().toIso8601String(),
     });
 
@@ -545,7 +574,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
             TextFormField(
               controller: _distance,
               decoration: InputDecoration(
-                labelText: 'Distance aller (km)',
+                labelText: 'Distance aller (${_units.distance})',
                 helperText: _routing
                     ? 'Calcul de l’itinéraire…'
                     : 'Distance calculée depuis les lieux choisis ou saisie manuellement.',
@@ -567,7 +596,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
                   padding: const EdgeInsets.all(16),
                   child: Builder(
                     builder: (context) {
-                      final km = _parseDouble(_distance.text);
+                      final km = _units.toKm(_parseDouble(_distance.text));
                       final whPerKm =
                           selectedVehicle.referenceConsumptionWhPerKm!;
                       final estimatedKwh = km * whPerKm / 1000;
@@ -600,11 +629,11 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            '${estimatedKwh.toStringAsFixed(1)} kWh pour ${km.toStringAsFixed(1)} km · $whPerKm Wh/km',
+                            '${_units.fromKwh(estimatedKwh).toStringAsFixed(1)} ${_units.energy} pour ${_units.fromKm(km).toStringAsFixed(1)} ${_units.distance} · $whPerKm Wh/km',
                           ),
                           if (effectiveWltpKm > 0)
                             Text(
-                              'Autonomie WLTP corrigée de la dégradation : ${effectiveWltpKm.round()} km',
+                              'Autonomie WLTP corrigée de la dégradation : ${_units.fromKm(effectiveWltpKm).round()} ${_units.distance}',
                             ),
                           if (km > 0 &&
                               availableKwh > 0 &&

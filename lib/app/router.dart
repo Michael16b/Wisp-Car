@@ -9,6 +9,7 @@ import '../features/trips/presentation/trip_form_screen.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/energy/presentation/energy_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
+import '../features/settings/presentation/tracking_units_screen.dart';
 import '../features/statistics/presentation/statistics_screen.dart';
 import '../features/trips/presentation/trips_screen.dart';
 import '../features/profitability/presentation/profitability_screen.dart';
@@ -41,6 +42,10 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/settings/mileage',
       builder: (context, state) => const MileageSettingsScreen(),
+    ),
+    GoRoute(
+      path: '/settings/units',
+      builder: (context, state) => const TrackingUnitsScreen(),
     ),
     GoRoute(
       path: '/loyalty/cards',

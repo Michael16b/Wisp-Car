@@ -55,6 +55,8 @@ void main() {
     );
     await tester.tap(find.text('Barème kilométrique'));
     await tester.pump(const Duration(milliseconds: 450));
+    await tester.tap(find.text('Usage professionnel'));
+    await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(find.text('Entreprise'));
     await tester.pump(const Duration(milliseconds: 250));
     await tester.enterText(
@@ -71,6 +73,13 @@ void main() {
       ),
       '12000',
     );
+    await tester.scrollUntilVisible(
+      find.text('Enregistrer le barème'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Enregistrer le barème'));
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('Enregistrer le barème'));
     await tester.pump(const Duration(milliseconds: 450));
     expect(
@@ -189,17 +198,52 @@ void main() {
 
     await tester.tap(find.text('Ajouter').first);
     await tester.pump(const Duration(milliseconds: 450));
+    await tester.tap(find.text('Choisir une borne'));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.text('Ajouter une borne'));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Nom / réseau de la borne'),
+      'Charge test',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Prix de base (€ / kWh)'),
+      '0.35',
+    );
+    final loyaltyProgramPicker = find
+        .byType(DropdownButtonFormField<String?>)
+        .last;
+    await tester.ensureVisible(loyaltyProgramPicker);
+    await tester.tap(loyaltyProgramPicker);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('TotalEnergies').last);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Cagnotte (€ / kWh)'),
+      '0.23',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Plafond éligible par jour (kWh)'),
+      '80',
+    );
+    await tester.ensureVisible(find.text('Enregistrer la borne'));
+    await tester.tap(find.text('Enregistrer la borne'));
+    await tester.pump(const Duration(milliseconds: 450));
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Énergie (kWh)'),
       '24',
     );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Montant payé (€)'),
-      '8.40',
-    );
     await tester.ensureVisible(find.text('Enregistrer').last);
     await tester.tap(find.text('Enregistrer').last);
     await tester.pump(const Duration(milliseconds: 450));
-    expect((await ChargingRepository(database).watchAll().first), hasLength(1));
+    final charges = await ChargingRepository(database).watchAll().first;
+    expect(charges, hasLength(1));
+    expect(charges.single.stationId, isNotNull);
+    expect(charges.single.amountPaidCents, 840);
+    expect(charges.single.loyaltyValueCents, 552);
+    expect(
+      await LoyaltyRepository(database).watchTransactions().first,
+      hasLength(1),
+    );
   });
 }

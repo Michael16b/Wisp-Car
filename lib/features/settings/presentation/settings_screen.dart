@@ -165,23 +165,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ListTile(
                 leading: const Icon(Icons.euro_outlined),
                 title: const Text('Devise et unités'),
-                subtitle: const Text('Euro · kilomètres · litres · kWh'),
-                trailing: const Icon(Icons.info_outline_rounded),
-                onTap: () => showDialog<void>(
-                  context: context,
-                  builder: (dialogContext) => AlertDialog(
-                    title: const Text('Unités de suivi'),
-                    content: const Text(
-                      'Wisp Car utilise actuellement l’euro, le kilomètre, le litre et le kilowattheure. Les montants et distances sont enregistrés avec ces unités dans vos rapports.',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(dialogContext),
-                        child: const Text('Compris'),
-                      ),
-                    ],
-                  ),
-                ),
+                subtitle: const Text('Distances, énergie et carburant'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => context.push('/settings/units'),
               ),
               const Divider(height: 1),
               _ActionTile(

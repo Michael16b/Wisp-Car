@@ -23,8 +23,11 @@ class FrenchMileageScale {
     required int tripKm,
     required int fiscalPower,
     required String energyType,
+    bool electricUpliftEnabled = true,
   }) {
-    final coefficients = energyType == 'electric' ? _electric : _other;
+    final coefficients = energyType == 'electric' && electricUpliftEnabled
+        ? _electric
+        : _other;
     final row = coefficients[(fiscalPower.clamp(3, 7) - 3).clamp(0, 4)];
     double amount(int km) {
       if (km <= 5000) return km * row.first;

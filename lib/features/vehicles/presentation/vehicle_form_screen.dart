@@ -1,13 +1,16 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'dart:convert';
-import '../data/vehicle_catalog.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_providers.dart';
 import '../../../core/database/repositories.dart';
+import '../data/vehicle_catalog.dart';
 import 'vehicles_providers.dart';
 
 class VehicleFormScreen extends ConsumerStatefulWidget {
@@ -46,10 +49,16 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
   late final TextEditingController _companyRate;
   late String _energyType;
   String _mileageScale = 'fiscal';
+  bool _professionalUse = false;
+  bool _resetMileageEachYear = true;
+  bool _electricUplift = true;
   List<String> _brands = const [];
   List<VehicleModel> _brandModels = const [];
+  List<VehicleModel> _directSearchModels = const [];
+  Timer? _catalogSearchTimer;
   bool _loadingBrands = false;
   bool _loadingModels = false;
+  bool _loadingDirectSearch = false;
   bool _show3d = true;
   int _setupStep = 0;
   bool _saving = false;
@@ -130,6 +139,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     ]) {
       controller.dispose();
     }
+    _catalogSearchTimer?.cancel();
     super.dispose();
   }
 
@@ -171,9 +181,44 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     });
   }
 
+  List<String> get _filteredBrands {
+    final query = VehicleCatalog.normalize(_brandSearch.text);
+    if (query.isEmpty) return _brands;
+    final matches = _brands
+        .where((brand) => VehicleCatalog.normalize(brand).contains(query))
+        .toList();
+    matches.sort((a, b) {
+      final aStarts = VehicleCatalog.normalize(a).startsWith(query) ? 0 : 1;
+      final bStarts = VehicleCatalog.normalize(b).startsWith(query) ? 0 : 1;
+      return aStarts != bStarts ? aStarts.compareTo(bStarts) : a.compareTo(b);
+    });
+    return matches;
+  }
+
+  void _searchCatalog(String query) {
+    _catalogSearchTimer?.cancel();
+    setState(() {
+      _directSearchModels = const [];
+      _loadingDirectSearch = query.trim().length >= 2;
+    });
+    if (query.trim().length < 2) return;
+    final requested = query.trim();
+    _catalogSearchTimer = Timer(const Duration(milliseconds: 320), () async {
+      final matches = await VehicleCatalog.search(requested);
+      if (!mounted || _brandSearch.text.trim() != requested) return;
+      setState(() {
+        _directSearchModels = matches;
+        _loadingDirectSearch = false;
+      });
+    });
+  }
+
   void _selectModel(VehicleModel picked) {
     _brand.text = picked.make;
     _model.text = picked.displayName;
+    _energyType = picked.energyType;
+    _directSearchModels = const [];
+    _brandSearch.clear();
     if (picked.year != null) _year.text = '${picked.year}';
     if (picked.wltpRangeKm != null) _wltpRange.text = '${picked.wltpRangeKm}';
     if (picked.batteryUsableKwh != null) {
@@ -183,6 +228,59 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
       _consumption.text = (picked.consumptionWhPerKm! / 10).toStringAsFixed(1);
     }
     setState(() {});
+  }
+
+  Widget _modelTile(VehicleModel model) {
+    final chosen =
+        _brand.text == model.make && _model.text == model.displayName;
+    final image = ref.watch(
+      vehicleImageProvider('${model.make} ${model.displayName}'),
+    );
+    return Card(
+      margin: const EdgeInsets.only(top: 7),
+      child: ListTile(
+        leading: ClipRRect(
+          borderRadius: BorderRadius.circular(9),
+          child: SizedBox(
+            width: 72,
+            height: 48,
+            child: image.valueOrNull == null
+                ? const ColoredBox(
+                    color: Color(0x16168F64),
+                    child: Icon(Icons.directions_car_filled_rounded),
+                  )
+                : Image.network(
+                    image.valueOrNull!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) =>
+                        const Icon(Icons.directions_car_filled_rounded),
+                  ),
+          ),
+        ),
+        title: Text(
+          '${model.make} ${model.displayName}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          [
+            if (model.year != null) '${model.year}',
+            if (model.wltpRangeKm != null) 'WLTP ${model.wltpRangeKm} km',
+            if (model.batteryUsableKwh != null)
+              'Batterie utile ${model.batteryUsableKwh!.toStringAsFixed(1)} kWh',
+          ].join(' · '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: chosen
+            ? Icon(
+                Icons.check_circle,
+                color: Theme.of(context).colorScheme.primary,
+              )
+            : null,
+        onTap: () => _selectModel(model),
+      ),
+    );
   }
 
   Future<void> _save() async {
@@ -198,7 +296,11 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
         'mileage_preferences',
         jsonEncode({
           'scale': _mileageScale,
+          'professionalUse': _professionalUse,
           'previousAnnualKm': int.tryParse(_previousKm.text.trim()) ?? 0,
+          'previousAnnualKmYear': DateTime.now().year,
+          'resetEachFiscalYear': _resetMileageEachYear,
+          'electricUplift': _electricUplift,
           'companyRateEuroPerKm':
               double.tryParse(_companyRate.text.replaceComma()) ?? .6,
           'source': 'fiscal-2026',
@@ -416,7 +518,8 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            if (isEditing || _setupStep == 0) ...[
+            if ((isEditing || widget.experimentalManual) &&
+                (isEditing || _setupStep == 0)) ...[
               SegmentedButton<String>(
                 segments: const [
                   ButtonSegment(
@@ -446,15 +549,30 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                 TextField(
                   controller: _brandSearch,
                   decoration: const InputDecoration(
-                    labelText: 'Rechercher une marque',
+                    labelText: 'Rechercher une marque ou un modèle',
                     prefixIcon: Icon(Icons.search_rounded),
+                    helperText: 'Essayez « Citroën », « ë-C3 » ou « Megane »',
                   ),
-                  onChanged: (_) => setState(() {}),
+                  onChanged: _searchCatalog,
                 ),
                 const SizedBox(height: 12),
+                if (_loadingDirectSearch)
+                  const LinearProgressIndicator(minHeight: 2),
+                if (_directSearchModels.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10, bottom: 4),
+                    child: Text(
+                      'Modèles correspondants',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  ..._directSearchModels.take(8).map(_modelTile),
+                  const SizedBox(height: 10),
+                ],
                 if (_loadingBrands)
                   const LinearProgressIndicator()
-                else
+                else if (_brandSearch.text.trim().isEmpty ||
+                    _filteredBrands.isNotEmpty)
                   SizedBox(
                     height: 224,
                     child: GridView.builder(
@@ -466,22 +584,9 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                             crossAxisSpacing: 10,
                             childAspectRatio: 1.24,
                           ),
-                      itemCount: _brands
-                          .where(
-                            (brand) => brand.toLowerCase().contains(
-                              _brandSearch.text.trim().toLowerCase(),
-                            ),
-                          )
-                          .length,
+                      itemCount: _filteredBrands.length,
                       itemBuilder: (context, index) {
-                        final filtered = _brands
-                            .where(
-                              (brand) => brand.toLowerCase().contains(
-                                _brandSearch.text.trim().toLowerCase(),
-                              ),
-                            )
-                            .toList();
-                        final brand = filtered[index];
+                        final brand = _filteredBrands[index];
                         final selected = _brand.text == brand;
                         return InkWell(
                           borderRadius: BorderRadius.circular(18),
@@ -525,66 +630,54 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                     ),
                   ),
                 const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
+                if (_brandSearch.text.trim().isNotEmpty &&
+                    _filteredBrands.isEmpty &&
+                    _directSearchModels.isEmpty &&
+                    !_loadingDirectSearch)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
                       child: Text(
-                        _brand.text.isEmpty
-                            ? 'Choisissez un modèle'
-                            : 'Modèles ${_brand.text}',
-                        style: Theme.of(context).textTheme.titleMedium,
+                        'Aucun modèle trouvé pour « ${_brandSearch.text.trim()} ». Essayez une autre orthographe ou choisissez une marque dans le catalogue.',
                       ),
                     ),
-                    if (_loadingModels)
-                      const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                  ],
-                ),
-                if (_brand.text.isNotEmpty &&
-                    _brandModels.isEmpty &&
-                    !_loadingModels)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Aucun modèle listé pour cette marque. Vous pourrez compléter ses données après la configuration.',
-                    ),
-                  )
-                else if (_brandModels.isNotEmpty)
-                  ..._brandModels.take(18).map((model) {
-                    final chosen = _model.text == model.displayName;
-                    return Card(
-                      margin: const EdgeInsets.only(top: 8),
-                      child: ListTile(
-                        leading: const Icon(
-                          Icons.directions_car_filled_outlined,
+                  ),
+                if (_brandSearch.text.trim().isEmpty ||
+                    _brand.text.isNotEmpty) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _brand.text.isEmpty
+                              ? 'Choisissez un modèle'
+                              : 'Modèles ${_brand.text}',
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
-                        title: Text(model.displayName),
-                        subtitle: Text(
-                          [
-                            if (model.year != null) '${model.year}',
-                            if (model.wltpRangeKm != null)
-                              'WLTP ${model.wltpRangeKm} km',
-                            if (model.batteryUsableKwh != null)
-                              'Batterie utile ${model.batteryUsableKwh!.toStringAsFixed(1)} kWh',
-                          ].join(' · '),
-                        ),
-                        trailing: chosen
-                            ? Icon(
-                                Icons.check_circle,
-                                color: Theme.of(context).colorScheme.primary,
-                              )
-                            : null,
-                        onTap: () => _selectModel(model),
                       ),
-                    );
-                  }),
-                const SizedBox(height: 8),
-                const Text(
-                  'Les données techniques sont préremplies depuis le catalogue lorsqu’elles sont disponibles.',
-                ),
+                      if (_loadingModels)
+                        const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                    ],
+                  ),
+                  if (_brand.text.isNotEmpty &&
+                      _brandModels.isEmpty &&
+                      !_loadingModels)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Text(
+                        'Aucun modèle listé pour cette marque. Vous pourrez compléter ses données après la configuration.',
+                      ),
+                    )
+                  else if (_brandModels.isNotEmpty)
+                    ..._brandModels.take(12).map(_modelTile),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Les données techniques sont préremplies depuis le catalogue lorsqu’elles sont disponibles.',
+                  ),
+                ],
               ] else ...[
                 TextFormField(
                   controller: _brand,
@@ -754,6 +847,12 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                         onSelectionChanged: (values) =>
                             setState(() => _show3d = values.first),
                       ),
+                      if (!_show3d) ...[
+                        const SizedBox(height: 12),
+                        _VehiclePhotoPreview(
+                          query: '${_brand.text} ${_model.text}'.trim(),
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       OutlinedButton.icon(
                         onPressed: () => context.push('/settings/sketchfab'),
@@ -799,51 +898,85 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'Le barème fiscal français est proposé par défaut. Vous pouvez utiliser le taux de votre entreprise.',
+                        'Votre voiture sert-elle pour vos déplacements professionnels ?',
                       ),
-                      const SizedBox(height: 16),
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(
-                            value: 'fiscal',
-                            label: Text('Fiscal 2026'),
-                          ),
-                          ButtonSegment(
-                            value: 'company',
-                            label: Text('Entreprise'),
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Usage professionnel'),
+                        subtitle: const Text(
+                          'Active le calcul des indemnités sur vos trajets pro.',
+                        ),
+                        value: _professionalUse,
+                        onChanged: (value) =>
+                            setState(() => _professionalUse = value),
+                      ),
+                      if (_professionalUse) ...[
+                        const SizedBox(height: 16),
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(
+                              value: 'fiscal',
+                              label: Text('Fiscal 2026'),
+                            ),
+                            ButtonSegment(
+                              value: 'company',
+                              label: Text('Entreprise'),
+                            ),
+                          ],
+                          selected: {_mileageScale},
+                          onSelectionChanged: (values) =>
+                              setState(() => _mileageScale = values.first),
+                        ),
+                        if (_mileageScale == 'company') ...[
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: _companyRate,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Taux entreprise (€/km)',
+                            ),
                           ),
                         ],
-                        selected: {_mileageScale},
-                        onSelectionChanged: (values) =>
-                            setState(() => _mileageScale = values.first),
-                      ),
-                      if (_mileageScale == 'company') ...[
                         const SizedBox(height: 14),
                         TextField(
-                          controller: _companyRate,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
+                          controller: _previousKm,
+                          keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
-                            labelText: 'Taux entreprise (€/km)',
+                            labelText:
+                                'Kilomètres professionnels déjà parcourus cette année',
+                            helperText:
+                                'Indiquez le cumul avant Wisp Car pour appliquer le bon palier.',
                           ),
+                        ),
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text(
+                            'Réinitialiser le cumul chaque année',
+                          ),
+                          subtitle: const Text(
+                            'Repartir du kilométrage saisi au début de chaque année fiscale.',
+                          ),
+                          value: _resetMileageEachYear,
+                          onChanged: (value) =>
+                              setState(() => _resetMileageEachYear = value),
+                        ),
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Majoration électrique de 20 %'),
+                          subtitle: const Text(
+                            'Désactivez-la si votre entreprise ne l’applique pas.',
+                          ),
+                          value: _electricUplift,
+                          onChanged: (value) =>
+                              setState(() => _electricUplift = value),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Le barème fiscal s’applique par paliers au cumul annuel. Ces paramètres restent modifiables dans Réglages.',
                         ),
                       ],
-                      const SizedBox(height: 14),
-                      TextField(
-                        controller: _previousKm,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText:
-                              'Kilomètres professionnels déjà parcourus cette année',
-                          helperText:
-                              'Indiquez le cumul avant Wisp Car pour appliquer le bon palier.',
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Le barème électrique tient compte de sa majoration de 20 %. Ces paramètres restent modifiables dans Réglages.',
-                      ),
                     ],
                   ),
                 ),
@@ -947,47 +1080,157 @@ class _VehicleFormHero extends StatelessWidget {
   );
 }
 
+class _VehiclePhotoPreview extends ConsumerWidget {
+  const _VehiclePhotoPreview({required this.query});
+  final String query;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final image = query.isEmpty
+        ? null
+        : ref.watch(vehicleImageProvider(query)).valueOrNull;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        height: 190,
+        width: double.infinity,
+        color: Colors.white,
+        alignment: Alignment.center,
+        child: image == null
+            ? const Icon(
+                Icons.directions_car_filled_rounded,
+                size: 78,
+                color: Color(0xFF526274),
+              )
+            : Image.network(
+                image,
+                width: double.infinity,
+                height: double.infinity,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) =>
+                    const Icon(Icons.directions_car_filled_rounded, size: 78),
+              ),
+      ),
+    );
+  }
+}
+
 class _BrandLogo extends StatelessWidget {
   const _BrandLogo({required this.brand});
   final String brand;
 
-  static const _domains = <String, String>{
-    'audi': 'audi.com',
-    'bmw': 'bmw.com',
-    'citroen': 'citroen.com',
-    'dacia': 'dacia.com',
-    'fiat': 'fiat.com',
-    'ford': 'ford.com',
-    'hyundai': 'hyundai.com',
-    'kia': 'kia.com',
-    'mercedes-benz': 'mercedes-benz.com',
-    'nissan': 'nissan.com',
-    'peugeot': 'peugeot.com',
-    'renault': 'renault.com',
-    'tesla': 'tesla.com',
-    'toyota': 'toyota.com',
-    'volkswagen': 'volkswagen.com',
-    'volvo': 'volvocars.com',
-  };
-
   @override
   Widget build(BuildContext context) {
-    final key = brand.toLowerCase().replaceAll('ë', 'e');
-    final domain = _domains[key];
-    return CircleAvatar(
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-      child: domain == null
-          ? Text(brand.isEmpty ? '?' : brand.characters.first.toUpperCase())
-          : ClipOval(
-              child: Image.network(
-                'https://www.google.com/s2/favicons?domain_url=https%3A%2F%2F$domain&sz=128',
-                width: 28,
-                height: 28,
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => Text(
-                  brand.isEmpty ? '?' : brand.characters.first.toUpperCase(),
-                ),
-              ),
+    final key = VehicleCatalog.normalize(brand).replaceAll(' ', '-');
+    final slug = switch (key) {
+      'ds-automobiles' => 'ds',
+      'lynk-co' => 'lynk-and-co',
+      'skoda' => 'skoda',
+      'mercedes-benz' => 'mercedes-benz',
+      'alfa-romeo' => 'alfa-romeo',
+      _ => key,
+    };
+    const pngLogos = {
+      'brilliance',
+      'buick',
+      'cadillac',
+      'changan',
+      'chery',
+      'chevrolet',
+      'daewoo',
+      'datsun',
+      'dodge',
+      'dongfeng',
+      'fisker',
+      'ford',
+      'gmc',
+      'great-wall',
+      'haval',
+      'honda',
+      'jac',
+      'karma',
+      'lamborghini',
+      'lancia',
+      'leapmotor',
+      'lexus',
+      'lucid',
+      'mahindra',
+      'maserati',
+      'maxus',
+      'maybach',
+      'mg',
+      'mitsuoka',
+      'morgan',
+      'nio',
+      'noble',
+      'omoda',
+      'ora',
+      'pagani',
+      'perodua',
+      'pininfarina',
+      'plymouth',
+      'polaris',
+      'polestar',
+      'pontiac',
+      'praga',
+      'proton',
+      'reliant',
+      'rimac',
+      'rover',
+      'ruf',
+      'saab',
+      'saleen',
+      'saturn',
+      'scg',
+      'scion',
+      'seres',
+      'smart',
+      'ssangyong',
+      'subaru',
+      'swm',
+      'talbot',
+      'tata',
+      'tvr',
+      'uaz',
+      'vauxhall',
+      'venturi',
+      'vinfast',
+      'w-motors',
+      'westfield',
+      'xpeng',
+      'zeekr',
+      'zenvo',
+      'zotye',
+    };
+    final extension = pngLogos.contains(slug) ? 'png' : 'svg';
+    final imageUrl =
+        'https://cdn.jsdelivr.net/gh/vehiclespecs/brand-logos@main/$slug-logo.$extension';
+    final fallback = Center(
+      child: Text(
+        brand.isEmpty ? '?' : brand.characters.first.toUpperCase(),
+        style: const TextStyle(fontWeight: FontWeight.w800),
+      ),
+    );
+    return Container(
+      width: 52,
+      height: 52,
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+        border: Border.all(color: const Color(0xFFE7EBF0)),
+      ),
+      child: extension == 'png'
+          ? Image.network(
+              imageUrl,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => fallback,
+            )
+          : SvgPicture.network(
+              imageUrl,
+              fit: BoxFit.contain,
+              placeholderBuilder: (_) => fallback,
+              errorBuilder: (_, _, _) => fallback,
             ),
     );
   }

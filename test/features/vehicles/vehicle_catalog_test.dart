@@ -22,4 +22,8 @@ void main() {
       expect(vehicle.consumptionWhPerKm, 133);
     },
   );
+
+  test('normalizes accented model names such as ë-C3 for search', () {
+    expect(VehicleCatalog.normalize('ë-C3'), VehicleCatalog.normalize('e-C3'));
+  });
 }

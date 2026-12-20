@@ -17,6 +17,9 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
   final _previousKm = TextEditingController();
   final _companyRate = TextEditingController(text: '0,60');
   String _scale = 'fiscal';
+  bool _professionalUse = false;
+  bool _resetEachFiscalYear = true;
+  bool _electricUplift = true;
   bool _loading = true;
   bool _saving = false;
 
@@ -35,9 +38,18 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
       try {
         final values = jsonDecode(json) as Map<String, dynamic>;
         _scale = (values['scale'] as String?) ?? 'fiscal';
+        _professionalUse = values['professionalUse'] as bool? ?? false;
         _previousKm.text = '${values['previousAnnualKm'] ?? 0}';
         _companyRate.text = '${values['companyRateEuroPerKm'] ?? .6}'
             .replaceAll('.', ',');
+        _resetEachFiscalYear = values['resetEachFiscalYear'] as bool? ?? true;
+        _electricUplift = values['electricUplift'] as bool? ?? true;
+        final savedYear = (values['previousAnnualKmYear'] as num?)?.toInt();
+        if (_resetEachFiscalYear &&
+            savedYear != null &&
+            savedYear != DateTime.now().year) {
+          _previousKm.text = '0';
+        }
       } catch (_) {}
     }
     setState(() => _loading = false);
@@ -56,7 +68,11 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
       'mileage_preferences',
       jsonEncode({
         'scale': _scale,
+        'professionalUse': _professionalUse,
         'previousAnnualKm': int.tryParse(_previousKm.text.trim()) ?? 0,
+        'previousAnnualKmYear': DateTime.now().year,
+        'resetEachFiscalYear': _resetEachFiscalYear,
+        'electricUplift': _electricUplift,
         'companyRateEuroPerKm':
             double.tryParse(_companyRate.text.replaceAll(',', '.')) ?? .6,
         'source': 'fiscal-2026',
@@ -108,72 +124,103 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
                 ),
               ),
               const SizedBox(height: 18),
-              Text(
-                'Mode de calcul',
-                style: Theme.of(context).textTheme.titleMedium,
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Usage professionnel'),
+                subtitle: const Text(
+                  'Utilisez-vous votre voiture pour vos trajets professionnels ?',
+                ),
+                value: _professionalUse,
+                onChanged: (value) => setState(() => _professionalUse = value),
               ),
-              const SizedBox(height: 8),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(
-                    value: 'fiscal',
-                    icon: Icon(Icons.verified_outlined),
-                    label: Text('Barème fiscal'),
-                  ),
-                  ButtonSegment(
-                    value: 'company',
-                    icon: Icon(Icons.business_outlined),
-                    label: Text('Entreprise'),
+              if (_professionalUse) ...[
+                const SizedBox(height: 14),
+                Text(
+                  'Mode de calcul',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(
+                      value: 'fiscal',
+                      icon: Icon(Icons.verified_outlined),
+                      label: Text('Barème fiscal'),
+                    ),
+                    ButtonSegment(
+                      value: 'company',
+                      icon: Icon(Icons.business_outlined),
+                      label: Text('Entreprise'),
+                    ),
+                  ],
+                  selected: {_scale},
+                  onSelectionChanged: (value) =>
+                      setState(() => _scale = value.first),
+                ),
+                if (_scale == 'company') ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _companyRate,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Taux convenu avec l’entreprise (€/km)',
+                    ),
                   ),
                 ],
-                selected: {_scale},
-                onSelectionChanged: (value) =>
-                    setState(() => _scale = value.first),
-              ),
-              if (_scale == 'company') ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 18),
                 TextFormField(
-                  controller: _companyRate,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
+                  controller: _previousKm,
+                  keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
-                    labelText: 'Taux convenu avec l’entreprise (€/km)',
+                    labelText:
+                        'Cumul professionnel déjà parcouru cette année (km)',
+                    helperText:
+                        'Saisissez les kilomètres réalisés avant de commencer avec Wisp Car.',
+                    prefixIcon: Icon(Icons.history_rounded),
+                  ),
+                ),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Réinitialiser le cumul chaque année'),
+                  subtitle: const Text(
+                    'Le cumul du nouveau millésime repart de zéro, puis ajoute les kilomètres saisis et enregistrés cette année.',
+                  ),
+                  value: _resetEachFiscalYear,
+                  onChanged: (value) =>
+                      setState(() => _resetEachFiscalYear = value),
+                ),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Majoration électrique de 20 %'),
+                  subtitle: const Text(
+                    'À désactiver si elle ne s’applique pas à votre indemnisation.',
+                  ),
+                  value: _electricUplift,
+                  onChanged: (value) => setState(() => _electricUplift = value),
+                ),
+                const SizedBox(height: 14),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.info_outline_rounded),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            _scale == 'fiscal'
+                                ? 'Barème officiel 2026 : taux selon la puissance fiscale et le cumul annuel. Le calcul du véhicule électrique applique la majoration de 20 %.'
+                                : 'Votre taux entreprise s’applique à chaque trajet. Le cumul annuel reste suivi pour faciliter vos justificatifs.',
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
-              const SizedBox(height: 18),
-              TextFormField(
-                controller: _previousKm,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText:
-                      'Cumul professionnel déjà parcouru cette année (km)',
-                  helperText:
-                      'Saisissez les kilomètres réalisés avant de commencer avec Wisp Car.',
-                  prefixIcon: Icon(Icons.history_rounded),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(Icons.info_outline_rounded),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _scale == 'fiscal'
-                              ? 'Barème officiel 2026 : taux selon la puissance fiscale et le cumul annuel. Le calcul du véhicule électrique applique la majoration de 20 %.'
-                              : 'Votre taux entreprise s’applique à chaque trajet. Le cumul annuel reste suivi pour faciliter vos justificatifs.',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
               const SizedBox(height: 22),
               FilledButton.icon(
                 onPressed: _saving ? null : _save,

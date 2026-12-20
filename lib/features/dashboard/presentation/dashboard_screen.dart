@@ -11,6 +11,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_providers.dart';
 import '../../../core/database/repositories.dart';
+import '../../../core/preferences/tracking_units.dart';
 import '../../energy/presentation/energy_providers.dart';
 import '../../trips/presentation/trips_providers.dart';
 import '../../vehicles/presentation/vehicles_providers.dart';
@@ -63,6 +64,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   Widget build(BuildContext context) {
     final vehicles = ref.watch(activeVehiclesProvider);
     final show3dVehicle = ref.watch(vehicleVisual3dProvider);
+    final units =
+        ref.watch(trackingUnitsProvider).valueOrNull ?? const TrackingUnits();
     final trips = ref.watch(tripsProvider);
     final charges = ref.watch(chargingSessionsProvider);
     final fuels = ref.watch(fuelSessionsProvider);
@@ -188,21 +191,24 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         : fuelRangeKm;
     final now = DateTime.now();
     final monthStart = DateTime(now.year, now.month);
+    final monthEnd = DateTime(now.year, now.month + 1);
     final monthTrips = (trips.valueOrNull ?? const <Trip>[])
         .where(
           (item) =>
-              item.vehicleId == car.id && !item.tripDate.isBefore(monthStart),
+              !item.tripDate.isBefore(monthStart) &&
+              item.tripDate.isBefore(monthEnd),
         )
         .toList();
     final monthCharges = (charges.valueOrNull ?? const <ChargingSession>[])
         .where(
           (item) =>
-              item.vehicleId == car.id &&
-              !item.sessionDate.isBefore(monthStart),
+              !item.sessionDate.isBefore(monthStart) &&
+              item.sessionDate.isBefore(monthEnd),
         );
     final monthFuels = (fuels.valueOrNull ?? const <FuelSession>[]).where(
       (item) =>
-          item.vehicleId == car.id && !item.sessionDate.isBefore(monthStart),
+          !item.sessionDate.isBefore(monthStart) &&
+          item.sessionDate.isBefore(monthEnd),
     );
     final distanceMeters = monthTrips.fold<int>(
       0,
@@ -266,6 +272,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                     imageUrl: carImage,
                     sketchfabModel: sketchfab,
                     rangeKm: rangeKm,
+                    distanceUnit: units.distance,
+                    convertKm: units.fromKm,
                     batteryPercent: batteryPermille == null
                         ? null
                         : (batteryPermille / 10).round(),
@@ -297,8 +305,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                       final tiles = [
                         _StatCard(
                           label: 'KILOMÈTRES',
-                          value: (distanceMeters / 1000).toStringAsFixed(0),
-                          suffix: 'km',
+                          value: units
+                              .fromKm(distanceMeters / 1000)
+                              .toStringAsFixed(0),
+                          suffix: units.distance,
                           icon: Icons.route_rounded,
                           color: _aqua,
                         ),
@@ -394,7 +404,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   if (latestTrips.isEmpty)
                     _NoTrips(onAdd: () => context.push('/trips/new'))
                   else
-                    ...latestTrips.take(3).map((trip) => _TripRow(trip: trip)),
+                    ...latestTrips
+                        .take(3)
+                        .map(
+                          (trip) => _TripRow(
+                            trip: trip,
+                            distance: units.fromKm(trip.distanceMeters / 1000),
+                            unit: units.distance,
+                          ),
+                        ),
                 ],
               ),
             ),
@@ -442,6 +460,8 @@ class _VehicleShowcase extends StatelessWidget {
     required this.imageUrl,
     required this.sketchfabModel,
     required this.rangeKm,
+    required this.distanceUnit,
+    required this.convertKm,
     required this.batteryPercent,
     required this.onTap,
   });
@@ -451,6 +471,8 @@ class _VehicleShowcase extends StatelessWidget {
   final String? imageUrl;
   final SketchfabModel? sketchfabModel;
   final int? rangeKm;
+  final String distanceUnit;
+  final double Function(double km) convertKm;
   final int? batteryPercent;
   final VoidCallback onTap;
   @override
@@ -565,7 +587,7 @@ class _VehicleShowcase extends StatelessWidget {
                     _VehicleFact(
                       label: 'KILOMÉTRAGE',
                       value:
-                          '${NumberFormat('#,##0', 'fr_FR').format(vehicle.currentMileageMeters ~/ 1000)} km',
+                          '${NumberFormat('#,##0', 'fr_FR').format(convertKm(vehicle.currentMileageMeters / 1000).round())} $distanceUnit',
                     ),
                     const Spacer(),
                     _VehicleFact(
@@ -574,7 +596,9 @@ class _VehicleShowcase extends StatelessWidget {
                           : vehicle.energyType == 'electric' && rangeKm != null
                           ? 'AUTONOMIE WLTP'
                           : 'AUTONOMIE ESTIMÉE',
-                      value: rangeKm == null ? 'À renseigner' : '$rangeKm km',
+                      value: rangeKm == null
+                          ? 'À renseigner'
+                          : '${convertKm(rangeKm!.toDouble()).round()} $distanceUnit',
                       alignEnd: true,
                     ),
                   ],
@@ -682,9 +706,11 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: const Color(0xFF111E2C),
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: Colors.white.withValues(alpha: .055)),
+      border: Border.all(
+        color: Theme.of(context).dividerColor.withValues(alpha: .4),
+      ),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -706,10 +732,11 @@ class _StatCard extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 23,
               fontWeight: FontWeight.w800,
               letterSpacing: -.6,
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
         ),
@@ -718,7 +745,7 @@ class _StatCard extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: .5),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
             fontSize: 9,
             fontWeight: FontWeight.w800,
             letterSpacing: .9,
@@ -776,7 +803,7 @@ class _QuickAction extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Material(
-    color: const Color(0xFF111E2C),
+    color: Theme.of(context).colorScheme.surfaceContainerHighest,
     borderRadius: BorderRadius.circular(18),
     child: InkWell(
       onTap: onTap,
@@ -789,7 +816,11 @@ class _QuickAction extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               label,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             ),
           ],
         ),
@@ -799,8 +830,14 @@ class _QuickAction extends StatelessWidget {
 }
 
 class _TripRow extends StatelessWidget {
-  const _TripRow({required this.trip});
+  const _TripRow({
+    required this.trip,
+    required this.distance,
+    required this.unit,
+  });
   final Trip trip;
+  final double distance;
+  final String unit;
   @override
   Widget build(BuildContext context) {
     final route = [
@@ -812,7 +849,7 @@ class _TripRow extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 9),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       decoration: BoxDecoration(
-        color: const Color(0xFF111E2C),
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(17),
       ),
       child: Row(
@@ -835,15 +872,16 @@ class _TripRow extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 Text(
-                  '${DateFormat('d MMM', 'fr_FR').format(trip.tripDate)} · ${(trip.distanceMeters / 1000).toStringAsFixed(1)} km',
+                  '${DateFormat('d MMM', 'fr_FR').format(trip.tripDate)} · ${distance.toStringAsFixed(1)} $unit',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: .48),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontSize: 11,
                   ),
                 ),
@@ -871,7 +909,7 @@ class _NoTrips extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(17),
     decoration: BoxDecoration(
-      color: const Color(0xFF111E2C),
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(18),
     ),
     child: Row(

@@ -30,6 +30,12 @@ class StationRepository {
   Future<int> insert(StationsCompanion companion) {
     return database.into(database.stations).insert(companion);
   }
+
+  Future<int> updateById(String id, StationsCompanion companion) {
+    return (database.update(
+      database.stations,
+    )..where((table) => table.id.equals(id))).write(companion);
+  }
 }
 
 class TariffRepository {
