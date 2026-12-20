@@ -392,13 +392,9 @@ Future<void> _scrollSettingsTileIntoTapArea(
   String title,
 ) async {
   final tile = find.text(title);
-  final scrollable = find.byType(Scrollable).first;
+  final scrollable = find
+      .ancestor(of: tile, matching: find.byType(Scrollable))
+      .first;
   await tester.scrollUntilVisible(tile, 240, scrollable: scrollable);
-  final position = Scrollable.of(tester.element(tile)).position;
-  final currentCenterY = tester.getCenter(tile).dy;
-  final desiredOffset = (position.pixels + currentCenterY - 350)
-      .clamp(position.minScrollExtent, position.maxScrollExtent)
-      .toDouble();
-  position.jumpTo(desiredOffset);
   await tester.pump();
 }
