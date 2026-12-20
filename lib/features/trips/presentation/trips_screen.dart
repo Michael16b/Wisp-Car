@@ -98,8 +98,27 @@ class _TripCard extends ConsumerWidget {
             }
           },
           itemBuilder: (_) => const [
-            PopupMenuItem(value: 'edit', child: Text('Modifier')),
-            PopupMenuItem(value: 'delete', child: Text('Supprimer')),
+            PopupMenuItem(
+              value: 'edit',
+              child: Row(
+                children: [
+                  Icon(Icons.edit_outlined),
+                  SizedBox(width: 12),
+                  Text('Modifier'),
+                ],
+              ),
+            ),
+            PopupMenuDivider(),
+            PopupMenuItem(
+              value: 'delete',
+              child: Row(
+                children: [
+                  Icon(Icons.delete_outline_rounded),
+                  SizedBox(width: 12),
+                  Text('Supprimer'),
+                ],
+              ),
+            ),
           ],
         ),
       ),

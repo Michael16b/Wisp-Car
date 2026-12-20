@@ -189,13 +189,31 @@ class EnergyScreen extends ConsumerWidget {
                                 PopupMenuItem(
                                   value: 'amount',
                                   enabled: false,
-                                  child: Text(
-                                    '${(entry.cents / 100).toStringAsFixed(2)} €',
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.payments_outlined),
+                                      const SizedBox(width: 12),
+                                      const Expanded(
+                                        child: Text('Montant payé'),
+                                      ),
+                                      Text(
+                                        '${(entry.cents / 100).toStringAsFixed(2)} €',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelLarge,
+                                      ),
+                                    ],
                                   ),
                                 ),
                                 const PopupMenuItem(
                                   value: 'delete',
-                                  child: Text('Supprimer'),
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.delete_outline_rounded),
+                                      SizedBox(width: 12),
+                                      Text('Supprimer'),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
@@ -296,11 +314,24 @@ class EnergyScreen extends ConsumerWidget {
                               itemBuilder: (_) => const [
                                 PopupMenuItem(
                                   value: 'edit',
-                                  child: Text('Modifier'),
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.edit_outlined),
+                                      SizedBox(width: 12),
+                                      Text('Modifier'),
+                                    ],
+                                  ),
                                 ),
+                                PopupMenuDivider(),
                                 PopupMenuItem(
                                   value: 'delete',
-                                  child: Text('Supprimer'),
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.delete_outline_rounded),
+                                      SizedBox(width: 12),
+                                      Text('Supprimer'),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),

@@ -96,12 +96,20 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build windows --release --dart-define=SKETCHFAB_CLIENT_ID=${{ vars.SKETCHFAB_CLIENT_ID }} --dart-define=SKETCHFAB_REDIRECT_URI=${{ vars.SKETCHFAB_REDIRECT_URI }}
-      - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath wisp-car-windows.zip
-      - name: Upload Windows archive
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build Windows installer
+        shell: pwsh
+        run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /Qp installer/WispCar.iss'
+      - name: Verify Windows installer
+        shell: pwsh
+        run: if (-not (Test-Path dist/Wisp-Car-Setup.exe)) { throw "Windows installer was not created" }
+      - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
           name: wisp-car-windows
-          path: wisp-car-windows.zip
+          path: dist/Wisp-Car-Setup.exe
+          if-no-files-found: error
 
   linux:
     name: Linux application

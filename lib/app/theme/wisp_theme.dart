@@ -30,6 +30,23 @@ class WispTheme {
       scaffoldBackgroundColor: WispColors.background,
       canvasColor: WispColors.surface,
       dividerTheme: const DividerThemeData(color: Color(0xFF273449)),
+      popupMenuTheme: PopupMenuThemeData(
+        color: const Color(0xFF1A2638),
+        surfaceTintColor: Colors.transparent,
+        elevation: 18,
+        shadowColor: Colors.black.withValues(alpha: .28),
+        menuPadding: const EdgeInsets.symmetric(vertical: 8),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xFF314158)),
+        ),
+        textStyle: const TextStyle(
+          color: WispColors.textDark,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+        iconColor: WispColors.textSecondaryDark,
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: WispColors.background,
         foregroundColor: WispColors.textDark,
@@ -116,6 +133,23 @@ class WispTheme {
       brightness: Brightness.light,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: WispColors.surfaceLight,
+      popupMenuTheme: PopupMenuThemeData(
+        color: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 14,
+        shadowColor: const Color(0xFF152033).withValues(alpha: .14),
+        menuPadding: const EdgeInsets.symmetric(vertical: 8),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xFFE2E8F0)),
+        ),
+        textStyle: const TextStyle(
+          color: WispColors.textLight,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+        iconColor: WispColors.textSecondaryLight,
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: WispColors.surfaceLight,
         foregroundColor: WispColors.textLight,

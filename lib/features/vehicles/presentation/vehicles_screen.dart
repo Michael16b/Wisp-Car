@@ -133,38 +133,114 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
     final repository = ref.read(vehicleRepositoryProvider);
     final action = await showModalBottomSheet<String>(
       context: context,
-      showDragHandle: true,
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text('Modifier'),
-              onTap: () => Navigator.pop(context, 'edit'),
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(
+              color: Theme.of(context).dividerColor.withValues(alpha: .55),
             ),
-            ListTile(
-              leading: Icon(
-                vehicle.archived
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: .22),
+                blurRadius: 28,
+                offset: const Offset(0, -8),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Theme.of(context).dividerColor,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 24,
+                    backgroundColor: Theme.of(
+                      context,
+                    ).colorScheme.primary.withValues(alpha: .12),
+                    child: Icon(
+                      vehicle.energyType == 'electric'
+                          ? Icons.bolt_rounded
+                          : Icons.directions_car_filled_rounded,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          vehicle.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          vehicle.archived
+                              ? 'Véhicule archivé'
+                              : 'Actions du véhicule',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Fermer',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Divider(color: Theme.of(context).dividerColor),
+              const SizedBox(height: 6),
+              _VehicleContextAction(
+                icon: Icons.edit_outlined,
+                title: 'Modifier',
+                subtitle: 'Détails et préférences d’affichage',
+                onTap: () => Navigator.pop(context, 'edit'),
+              ),
+              _VehicleContextAction(
+                icon: vehicle.archived
                     ? Icons.unarchive_outlined
                     : Icons.archive_outlined,
-              ),
-              title: Text(
-                vehicle.archived
+                title: vehicle.archived
                     ? 'Restaurer du garage'
                     : 'Archiver le véhicule',
+                subtitle: vehicle.archived
+                    ? 'Le remettre dans vos véhicules actifs'
+                    : 'Masquer sans effacer votre historique',
+                onTap: () => Navigator.pop(
+                  context,
+                  vehicle.archived ? 'restore' : 'archive',
+                ),
               ),
-              onTap: () => Navigator.pop(
-                context,
-                vehicle.archived ? 'restore' : 'archive',
+              _VehicleContextAction(
+                icon: Icons.delete_outline_rounded,
+                title: 'Supprimer',
+                subtitle: 'Retirer le véhicule et ses données',
+                destructive: true,
+                onTap: () => Navigator.pop(context, 'delete'),
               ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline_rounded),
-              title: const Text('Supprimer'),
-              onTap: () => Navigator.pop(context, 'delete'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -203,6 +279,51 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
       );
       if (confirm == true) await repository.deleteById(vehicle.id);
     }
+  }
+}
+
+class _VehicleContextAction extends StatelessWidget {
+  const _VehicleContextAction({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.destructive = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = destructive
+        ? Theme.of(context).colorScheme.error
+        : Theme.of(context).colorScheme.primary;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      leading: Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: .11),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Icon(icon, color: color, size: 21),
+      ),
+      title: Text(
+        title,
+        style: TextStyle(
+          color: destructive ? color : null,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      subtitle: Text(subtitle),
+      trailing: Icon(Icons.chevron_right_rounded, color: color),
+      onTap: onTap,
+    );
   }
 }
 
