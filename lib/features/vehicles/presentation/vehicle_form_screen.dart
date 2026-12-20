@@ -34,6 +34,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
   late final TextEditingController _fiscalPower;
   late final TextEditingController _mileage;
   late final TextEditingController _batteryUsable;
+  late final TextEditingController _batteryDegradation;
   late final TextEditingController _batteryCapacity;
   late final TextEditingController _wltpRange;
   late final TextEditingController _consumption;
@@ -64,6 +65,11 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
       text: vehicle?.batteryUsableWh == null
           ? ''
           : (vehicle!.batteryUsableWh! / 1000).toStringAsFixed(1),
+    );
+    _batteryDegradation = TextEditingController(
+      text: vehicle?.batteryDegradationPermille == null
+          ? ''
+          : (vehicle!.batteryDegradationPermille! / 10).toStringAsFixed(1),
     );
     _batteryCapacity = TextEditingController(
       text: vehicle?.batteryCapacityWh == null
@@ -99,6 +105,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
       _fiscalPower,
       _mileage,
       _batteryUsable,
+      _batteryDegradation,
       _batteryCapacity,
       _wltpRange,
       _consumption,
@@ -150,6 +157,20 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
       ),
       batteryUsableWh: Value(
         _energyType == 'electric' ? _parseWh(_batteryUsable.text) : null,
+      ),
+      batteryDegradationPermille: Value(
+        _energyType == 'electric'
+            ? _batteryDegradation.text.trim().isEmpty
+                  ? null
+                  : ((double.tryParse(
+                                  _batteryDegradation.text
+                                      .trim()
+                                      .replaceComma(),
+                                ) ??
+                                0) *
+                            10)
+                        .round()
+            : null,
       ),
       wltpRangeMeters: Value(
         _energyType == 'electric'
@@ -415,6 +436,27 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _batteryDegradation,
+                      decoration: const InputDecoration(
+                        labelText: 'Dégradation batterie actuelle (%)',
+                        helperText:
+                            'Ex. 8 signifie environ 8 % de capacité perdue.',
+                      ),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) return null;
+                        final parsed = double.tryParse(
+                          value.trim().replaceComma(),
+                        );
+                        return parsed == null || parsed < 0 || parsed > 100
+                            ? 'Saisissez une valeur entre 0 et 100 %'
+                            : null;
+                      },
                     ),
                   ],
                 ),
