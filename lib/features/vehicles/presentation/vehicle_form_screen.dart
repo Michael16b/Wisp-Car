@@ -248,6 +248,10 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (!isEditing) ...[
+              _VehicleFormHero(manual: widget.experimentalManual),
+              const SizedBox(height: 16),
+            ],
             if (isEditing) ...[
               TextFormField(
                 controller: _name,
@@ -682,6 +686,74 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
         ? 'Ma voiture'
         : [brand, model].where((x) => x.isNotEmpty).join(' ');
   }
+}
+
+class _VehicleFormHero extends StatelessWidget {
+  const _VehicleFormHero({required this.manual});
+  final bool manual;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        colors: [
+          Theme.of(context).colorScheme.primary.withValues(alpha: .14),
+          Theme.of(context).colorScheme.surface,
+        ],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: BorderRadius.circular(24),
+      border: Border.all(
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: .22),
+      ),
+    ),
+    child: Row(
+      children: [
+        Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.primary.withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(17),
+          ),
+          child: Icon(
+            Icons.directions_car_filled_rounded,
+            color: Theme.of(context).colorScheme.primary,
+            size: 28,
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                manual ? 'CONFIGURATION AVANCÉE' : 'ESPACE VÉHICULE',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  letterSpacing: 1.1,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Votre voiture, en quelques étapes',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                manual
+                    ? 'Renseignez librement les caractéristiques utiles.'
+                    : 'Le catalogue complète automatiquement les données disponibles.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _BrandLogo extends StatelessWidget {

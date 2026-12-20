@@ -17,7 +17,7 @@ void main() {
   setUpAll(() async => initializeDateFormatting('fr_FR'));
 
   testWidgets('Wisp Car renders the dashboard shell', (tester) async {
-    await tester.pumpWidget(const WispCarApp());
+    await tester.pumpWidget(const ProviderScope(child: WispCarApp()));
     // The dashboard contains an indeterminate loading state while the local
     // database opens. pumpAndSettle cannot finish while that indicator animates.
     await tester.pump();
@@ -74,6 +74,11 @@ void main() {
       ),
     );
     expect(find.text('Étape 1 sur 3'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Continuer'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Continuer'));
     await tester.pump();
     expect(find.text('Étape 2 sur 3'), findsOneWidget);
