@@ -268,6 +268,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Votre activité'), findsOneWidget);
     expect(find.text('60 km'), findsOneWidget);
+
+    // Trip deletion is available from the same recent-activity list and
+    // removes the record from storage after confirmation.
+    await tester.tap(find.text('Trajets').last);
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.ensureVisible(find.text('Déplacement'));
+    await tester.tap(find.byType(PopupMenuButton<String>).last);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Supprimer').last);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Supprimer').last);
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(await TripRepository(database).watchAll().first, isEmpty);
+
     await tester.tap(find.text('Réglages').last);
     await tester.pump(const Duration(milliseconds: 450));
     await tester.scrollUntilVisible(
@@ -322,5 +336,29 @@ void main() {
           .where((vehicle) => vehicle.archived),
       isEmpty,
     );
+
+    // Editing a vehicle persists its new display name; deletion is confirmed
+    // and removes that vehicle from the garage.
+    await tester.tap(find.text('Renault Megane E-Tech').last);
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.text('Modifier le véhicule'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nom du véhicule'),
+      'Renault Megane de test',
+    );
+    await tester.tap(find.text('Enregistrer').last);
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(
+      (await VehicleRepository(database).watchAll().first)
+          .any((vehicle) => vehicle.name == 'Renault Megane de test'),
+      isTrue,
+    );
+    await tester.tap(find.byTooltip('Actions véhicule').first);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Supprimer').last);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Supprimer').last);
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(await VehicleRepository(database).watchAll().first, hasLength(1));
   });
 }
