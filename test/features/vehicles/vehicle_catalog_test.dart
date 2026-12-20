@@ -26,4 +26,20 @@ void main() {
   test('normalizes accented model names such as ë-C3 for search', () {
     expect(VehicleCatalog.normalize('ë-C3'), VehicleCatalog.normalize('e-C3'));
   });
+
+  test(
+    'finds the Citroën ë-C3 directly when the live catalogue omits it',
+    () async {
+      final models = await VehicleCatalog.search('ë-C3');
+      final eC3 = models.where(
+        (item) => item.make == 'Citroën' && item.model == 'ë-C3',
+      );
+
+      expect(eC3, isNotEmpty);
+      expect(eC3.first.energyType, 'electric');
+      expect(eC3.first.fiscalPower, 4);
+      expect(eC3.first.batteryCapacityKwh, 44.2);
+      expect(eC3.first.batteryUsableKwh, 43.8);
+    },
+  );
 }

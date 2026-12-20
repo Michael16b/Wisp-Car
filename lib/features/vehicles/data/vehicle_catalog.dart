@@ -48,6 +48,11 @@ class VehicleCatalog {
   }) async {
     final term = normalize(query);
     if (term.length < 2) return const [];
+    final directCuratedMatch = _curatedElectricModels.where((item) {
+      final searchable = normalize('${item.model} ${item.variant}');
+      return searchable == term || searchable.startsWith('$term ');
+    }).toList();
+    if (directCuratedMatch.isNotEmpty) return directCuratedMatch;
     final results = <VehicleModel>[];
     try {
       final vehicles = await _loadElectricVehicles();
@@ -60,6 +65,14 @@ class VehicleCatalog {
         }),
       );
     } catch (_) {}
+    results.addAll(
+      _curatedElectricModels.where((item) {
+        final searchable = normalize(
+          '${item.make} ${item.model} ${item.variant}',
+        );
+        return searchable.contains(term);
+      }),
+    );
 
     final knownMakes = <String>{..._fallbackMakes, ...?_makes, ...?_logoBrands};
     final isKnownMake = knownMakes.any((make) {
@@ -272,6 +285,22 @@ class VehicleCatalog {
     'Volvo',
     'XPeng',
   };
+
+  // The upstream EV catalogue can lag newly introduced European trims.
+  // Keep the French ë-C3 entry available for direct model search and offline use.
+  static const _curatedElectricModels = <VehicleModel>[
+    VehicleModel(
+      make: 'Citroën',
+      model: 'ë-C3',
+      variant: 'Base',
+      year: 2024,
+      wltpRangeKm: 320,
+      batteryCapacityKwh: 44.2,
+      batteryUsableKwh: 43.8,
+      consumptionWhPerKm: 138,
+      fiscalPower: 4,
+    ),
+  ];
 }
 
 class VehicleModel {
@@ -282,7 +311,9 @@ class VehicleModel {
     this.year,
     this.wltpRangeKm,
     this.batteryUsableKwh,
+    this.batteryCapacityKwh,
     this.consumptionWhPerKm,
+    this.fiscalPower,
     this.energyType = 'electric',
   });
 
@@ -292,7 +323,9 @@ class VehicleModel {
   final int? year;
   final int? wltpRangeKm;
   final double? batteryUsableKwh;
+  final double? batteryCapacityKwh;
   final int? consumptionWhPerKm;
+  final int? fiscalPower;
   final String energyType;
 
   factory VehicleModel.fromEvDbJson(Map<String, dynamic> item) {
@@ -305,10 +338,12 @@ class VehicleModel {
       year: (item['model_year'] as num?)?.toInt(),
       wltpRangeKm: range,
       batteryUsableKwh: usableKwh,
+      batteryCapacityKwh: (item['battery_gross_kwh'] as num?)?.toDouble(),
       consumptionWhPerKm: range != null && range > 0 && usableKwh != null
           ? (usableKwh * 1000 / range).round()
           : null,
       energyType: 'electric',
+      fiscalPower: null,
     );
   }
 

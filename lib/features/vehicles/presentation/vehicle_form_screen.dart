@@ -237,6 +237,12 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
         normalizedModel.contains('e c3')) {
       _fiscalPower.text = '4';
     }
+    if (picked.fiscalPower != null) {
+      _fiscalPower.text = '${picked.fiscalPower}';
+    }
+    if (picked.batteryCapacityKwh != null) {
+      _batteryCapacity.text = picked.batteryCapacityKwh!.toStringAsFixed(1);
+    }
     if (picked.wltpRangeKm != null) _wltpRange.text = '${picked.wltpRangeKm}';
     if (picked.batteryUsableKwh != null) {
       _batteryUsable.text = picked.batteryUsableKwh!.toStringAsFixed(1);
