@@ -90,4 +90,22 @@ void main() {
 
     expect(result.amountCents, 51);
   });
+
+  test('custom annual mileage tiers are progressive across trips', () {
+    final firstTrip = calculator.calculateProgressiveMileageCents(
+      brackets: const [
+        MileageBracket(
+          lowerMeters: 0,
+          upperMeters: 5000000,
+          rateMicroEurosPerKm: 600000,
+        ),
+        MileageBracket(lowerMeters: 5000000, rateMicroEurosPerKm: 300000),
+      ],
+      previousAnnualMeters: 4900000,
+      tripMeters: 300000,
+    );
+
+    // 100 km at €0.60, then 200 km at €0.30.
+    expect(firstTrip, 12000);
+  });
 }

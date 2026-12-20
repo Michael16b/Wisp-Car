@@ -62,6 +62,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
   bool _show3d = true;
   int _setupStep = 0;
   bool _saving = false;
+  bool _degradationManuallyEdited = false;
 
   @override
   void initState() {
@@ -114,6 +115,15 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     _previousKm = TextEditingController();
     _companyRate = TextEditingController(text: '0,60');
     _energyType = vehicle?.energyType ?? 'electric';
+    final knownFiscalPower = _knownFiscalPower(_brand.text, _model.text);
+    if (_fiscalPower.text.trim().isEmpty && knownFiscalPower != null) {
+      _fiscalPower.text = '$knownFiscalPower';
+    }
+    if (vehicle?.batteryDegradationPermille == null &&
+        _energyType == 'electric' &&
+        _mileage.text.isNotEmpty) {
+      _batteryDegradation.text = _estimatedDegradation().toStringAsFixed(1);
+    }
     if (vehicle == null && !widget.experimentalManual) _loadBrands();
   }
 
@@ -220,6 +230,13 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     _directSearchModels = const [];
     _brandSearch.clear();
     if (picked.year != null) _year.text = '${picked.year}';
+    final normalizedModel = VehicleCatalog.normalize(
+      '${picked.make} ${picked.displayName}',
+    );
+    if (normalizedModel.contains('citroen') &&
+        normalizedModel.contains('e c3')) {
+      _fiscalPower.text = '4';
+    }
     if (picked.wltpRangeKm != null) _wltpRange.text = '${picked.wltpRangeKm}';
     if (picked.batteryUsableKwh != null) {
       _batteryUsable.text = picked.batteryUsableKwh!.toStringAsFixed(1);
@@ -228,6 +245,20 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
       _consumption.text = (picked.consumptionWhPerKm! / 10).toStringAsFixed(1);
     }
     setState(() {});
+  }
+
+  double _estimatedDegradation() {
+    final year = _parseInt(_year.text) ?? DateTime.now().year;
+    final kilometres = double.tryParse(_mileage.text.replaceComma()) ?? 0;
+    final ageYears = (DateTime.now().year - year).clamp(0, 30);
+    // A conservative fleet-average placeholder; the user's measured SOH can replace it.
+    return (ageYears * 1.5 + kilometres / 10000).clamp(0, 30).toDouble();
+  }
+
+  int? _knownFiscalPower(String brand, String model) {
+    final normalized = VehicleCatalog.normalize('$brand $model');
+    if (normalized.contains('citroen') && normalized.contains('e c3')) return 4;
+    return null;
   }
 
   Widget _modelTile(VehicleModel model) {
@@ -518,7 +549,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            if ((isEditing || widget.experimentalManual) &&
+            if (widget.experimentalManual &&
                 (isEditing || _setupStep == 0)) ...[
               SegmentedButton<String>(
                 segments: const [
@@ -716,6 +747,13 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
+                onChanged: (_) {
+                  if (!_degradationManuallyEdited &&
+                      _energyType == 'electric') {
+                    _batteryDegradation.text = _estimatedDegradation()
+                        .toStringAsFixed(1);
+                  }
+                },
               ),
               const SizedBox(height: 4),
               Card(
@@ -795,11 +833,12 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                       decoration: const InputDecoration(
                         labelText: 'Dégradation batterie actuelle (%)',
                         helperText:
-                            'Ex. 8 signifie environ 8 % de capacité perdue.',
+                            'Estimation indicative âge + kilométrage, modifiable. Remplacez-la par votre SOH si vous le connaissez.',
                       ),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
+                      onChanged: (_) => _degradationManuallyEdited = true,
                       validator: (value) {
                         if (value == null || value.trim().isEmpty) return null;
                         final parsed = double.tryParse(

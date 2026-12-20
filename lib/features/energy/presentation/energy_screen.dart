@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 17394)
+Total output lines: 1746
+
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
@@ -6,12 +9,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/database/database_providers.dart';
+import '../../../core/database/repositories.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/preferences/tracking_units.dart';
 import '../../trips/presentation/trips_providers.dart';
 import '../../vehicles/presentation/vehicles_providers.dart';
 import '../../loyalty/presentation/loyalty_providers.dart';
 import '../domain/station_loyalty_calculator.dart';
+import '../data/open_charge_map_service.dart';
 import 'energy_providers.dart';
 
 class EnergyScreen extends ConsumerWidget {
@@ -37,23 +43,28 @@ class EnergyScreen extends ConsumerWidget {
             final entries = <_EnergyEntry>[
               ...charges.map(
                 (x) => _EnergyEntry(
-                  x.sessionDate,
-                  x.vehicleId,
-                  x.energyWh == null
+                  id: x.id,
+                  isFuel: false,
+                  date: x.sessionDate,
+                  vehicleId: x.vehicleId,
+                  title: x.energyWh == null
                       ? 'Recharge'
                       : 'Recharge · ${units.fromKwh(x.energyWh! / 1000).toStringAsFixed(1)} ${units.energy}',
-                  x.amountPaidCents ?? x.estimatedAmountCents ?? 0,
-                  Icons.bolt_rounded,
+                  cents: x.amountPaidCents ?? x.estimatedAmountCents ?? 0,
+                  icon: Icons.bolt_rounded,
                   loyaltyCents: x.loyaltyValueCents,
                 ),
               ),
               ...fuels.map(
                 (x) => _EnergyEntry(
-                  x.sessionDate,
-                  x.vehicleId,
-                  'Plein · ${units.fromLitres(x.quantityMl / 1000).toStringAsFixed(1)} ${units.volume}',
-                  x.totalPaidCents,
-                  Icons.local_gas_station_rounded,
+                  id: x.id,
+                  isFuel: true,
+                  date: x.sessionDate,
+                  vehicleId: x.vehicleId,
+                  title:
+                      'Plein · ${units.fromLitres(x.quantityMl / 1000).toStringAsFixed(1)} ${units.volume}',
+                  cents: x.totalPaidCents,
+                  icon: Icons.local_gas_station_rounded,
                   loyaltyCents: 0,
                 ),
               ),
@@ -133,8 +144,57 @@ class EnergyScreen extends ConsumerWidget {
                             subtitle: Text(
                               '${car?.name ?? 'Véhicule'} · ${entry.date.day.toString().padLeft(2, '0')}/${entry.date.month.toString().padLeft(2, '0')}/${entry.date.year}${entry.loyaltyCents > 0 ? ' · +${(entry.loyaltyCents / 100).toStringAsFixed(2)} € cagnotte' : ''}',
                             ),
-                            trailing: Text(
-                              '${(entry.cents / 100).toStringAsFixed(2)} €',
+                            trailing: PopupMenuButton<String>(
+                              tooltip: 'Actions sur cette opération',
+                              onSelected: (action) async {
+                                if (action != 'delete') return;
+                                final confirmed = await showDialog<bool>(
+                                  context: context,
+                                  builder: (context) => AlertDialog(
+                                    title: const Text(
+                                      'Supprimer cette opération ?',
+                                    ),
+                                    content: const Text(
+                                      'Cette recharge ou ce plein sera retiré des statistiques.',
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, false),
+                                        child: const Text('Annuler'),
+                                      ),
+                                      FilledButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, true),
+                                        child: const Text('Supprimer'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (confirmed != true) return;
+                                if (entry.isFuel) {
+                                  await ref
+                                      .read(fuelSessionRepositoryProvider)
+                                      .deleteById(entry.id);
+                                } else {
+                                  await ref
+                                      .read(chargingRepositoryProvider)
+                                      .deleteById(entry.id);
+                                }
+                              },
+                              itemBuilder: (_) => [
+                                PopupMenuItem(
+                                  value: 'amount',
+                                  enabled: false,
+                                  child: Text(
+                                    '${(entry.cents / 100).toStringAsFixed(2)} €',
+                                  ),
+                                ),
+                                const PopupMenuItem(
+                                  value: 'delete',
+                                  child: Text('Supprimer'),
+                                ),
+                              ],
                             ),
                           ),
                         );
@@ -274,14 +334,18 @@ class EnergyScreen extends ConsumerWidget {
 }
 
 class _EnergyEntry {
-  const _EnergyEntry(
-    this.date,
-    this.vehicleId,
-    this.title,
-    this.cents,
-    this.icon, {
+  const _EnergyEntry({
+    required this.id,
+    required this.isFuel,
+    required this.date,
+    required this.vehicleId,
+    required this.title,
+    required this.cents,
+    required this.icon,
     required this.loyaltyCents,
   });
+  final String id;
+  final bool isFuel;
   final DateTime date;
   final String vehicleId, title;
   final int cents;
@@ -307,6 +371,7 @@ class _EnergyFormState extends State<_EnergyForm> {
   String _vehicle = '';
   String? _stationId;
   String? _loyaltyProgramId;
+  int _profileIndex = 0;
   bool _electric = true;
   bool _applyLoyalty = false;
   bool _saving = false;
@@ -341,15 +406,18 @@ class _EnergyFormState extends State<_EnergyForm> {
     final rules = _rules(station);
     setState(() {
       _stationId = station.id;
+      _profileIndex = 0;
       _loyaltyProgramId = rules.programId;
       _applyLoyalty = rules.programId != null && rules.loyaltyEuroPerKwh > 0;
       _priceWasEdited = false;
-      if (_electric && _quantity.text.isNotEmpty && rules.priceEuroPerKwh > 0) {
+      final price = rules.profiles.isNotEmpty
+          ? rules.profiles.first.priceEuroPerKwh
+          : rules.priceEuroPerKwh;
+      if (_electric && _quantity.text.isNotEmpty && price > 0) {
         final units =
             widget.ref.read(trackingUnitsProvider).valueOrNull ??
             const TrackingUnits();
-        _amount.text = (_quantityValue(units) * rules.priceEuroPerKwh)
-            .toStringAsFixed(2);
+        _amount.text = (_quantityValue(units) * price).toStringAsFixed(2);
         _priceWasEdited = false;
       }
     });
@@ -369,6 +437,9 @@ class _EnergyFormState extends State<_EnergyForm> {
     }
     final favoriteOverrides = <String, bool>{};
     final query = TextEditingController();
+    List<OpenChargeMapStation> remoteStations = const [];
+    bool searchingRemote = false;
+    String? remoteError;
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -420,6 +491,57 @@ class _EnergyFormState extends State<_EnergyForm> {
                     ),
                     onChanged: (_) => setDialogState(() {}),
                   ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: searchingRemote || query.text.trim().length < 2
+                          ? null
+                          : () async {
+                              final key = await _openChargeMapKey(
+                                dialogContext,
+                              );
+                              if (key == null) return;
+                              setDialogState(() {
+                                searchingRemote = true;
+                                remoteError = null;
+                                remoteStations = const [];
+                              });
+                              try {
+                                final found = await const OpenChargeMapService()
+                                    .search(query.text.trim(), key);
+                                if (dialogContext.mounted) {
+                                  setDialogState(() => remoteStations = found);
+                                }
+                              } catch (_) {
+                                if (dialogContext.mounted) {
+                                  setDialogState(
+                                    () => remoteError =
+                                        'Recherche indisponible. Vérifiez la clé Open Charge Map et réessayez.',
+                                  );
+                                }
+                              } finally {
+                                if (dialogContext.mounted) {
+                                  setDialogState(() => searchingRemote = false);
+                                }
+                              }
+                            },
+                      icon: searchingRemote
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.public_rounded),
+                      label: const Text('Rechercher aussi sur Open Charge Map'),
+                    ),
+                  ),
+                  if (remoteError != null)
+                    Text(
+                      remoteError!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
                   const SizedBox(height: 8),
                   Expanded(
                     child: ListView(
@@ -440,267 +562,10 @@ class _EnergyFormState extends State<_EnergyForm> {
                                   : recent
                                   ? Icons.history_rounded
                                   : Icons.ev_station_rounded,
-                              color: favorite ? const Color(0xFFFFB84D) : null,
-                            ),
-                            title: Text(station.name),
-                            subtitle: Text(
-                              [
-                                station.address,
-                                if (rules.priceEuroPerKwh > 0)
-                                  '${rules.priceEuroPerKwh.toStringAsFixed(2)} €/kWh',
-                                if (rules.loyaltyEuroPerKwh > 0)
-                                  '+${rules.loyaltyEuroPerKwh.toStringAsFixed(2)} €/kWh',
-                              ].whereType<String>().join(' · '),
-                            ),
-                            trailing: IconButton(
-                              tooltip: favorite
-                                  ? 'Retirer des favoris'
-                                  : 'Ajouter aux favoris',
-                              icon: Icon(
-                                favorite ? Icons.star : Icons.star_border,
-                              ),
-                              onPressed: () async {
-                                final nextFavorite = !favorite;
-                                await _setStationFavorite(
-                                  station,
-                                  nextFavorite,
-                                );
-                                favoriteOverrides[station.id] = nextFavorite;
-                                setDialogState(() {});
-                              },
-                            ),
-                            onTap: () {
-                              _selectStation(station);
-                              Navigator.pop(dialogContext);
-                            },
-                          );
-                        }),
-                      ],
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final station = await _createStation(context, programs);
-                      if (station != null && dialogContext.mounted) {
-                        await _selectStation(station);
-                        if (dialogContext.mounted) Navigator.pop(dialogContext);
-                      }
-                    },
-                    icon: const Icon(Icons.add_location_alt_outlined),
-                    label: const Text('Ajouter une borne'),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    query.dispose();
-  }
-
-  Future<void> _setStationFavorite(Station station, bool favorite) async {
-    final rules = _rules(station).copyWith(favorite: favorite);
-    await widget.ref
-        .read(stationRepositoryProvider)
-        .updateById(
-          station.id,
-          StationsCompanion(notes: Value(rules.encode())),
-        );
-  }
-
-  Future<Station?> _createStation(
-    BuildContext context,
-    List<LoyaltyProgram> programs,
-  ) async {
-    final name = TextEditingController();
-    final address = TextEditingController();
-    final price = TextEditingController();
-    final loyaltyRate = TextEditingController();
-    final dailyCap = TextEditingController();
-    String? programId;
-    DateTime? validUntil;
-    Station? created;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Nouvelle borne'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: name,
-                  decoration: const InputDecoration(
-                    labelText: 'Nom / réseau de la borne',
-                  ),
-                ),
-                TextField(
-                  controller: address,
-                  decoration: const InputDecoration(
-                    labelText: 'Adresse (facultative)',
-                  ),
-                ),
-                if (_electric)
-                  TextField(
-                    controller: price,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Prix de base (€ / kWh)',
-                      helperText:
-                          'Tarif confirmé par l’opérateur ou votre facture.',
-                    ),
-                  ),
-                if (programs.isNotEmpty)
-                  DropdownButtonFormField<String?>(
-                    initialValue: programId,
-                    decoration: const InputDecoration(
-                      labelText: 'Carte de fidélité associée',
-                    ),
-                    items: [
-                      const DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text('Aucune cagnotte'),
-                      ),
-                      ...programs.map(
-                        (program) => DropdownMenuItem<String?>(
-                          value: program.id,
-                          child: Text(program.name),
-                        ),
-                      ),
-                    ],
-                    onChanged: (value) =>
-                        setDialogState(() => programId = value),
-                  ),
-                if (programs.isNotEmpty)
-                  TextField(
-                    controller: loyaltyRate,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Cagnotte (€ / kWh)',
-                      helperText: 'Ex. 0,23 € gagnés par kWh.',
-                    ),
-                  ),
-                if (programs.isNotEmpty)
-                  TextField(
-                    controller: dailyCap,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Plafond éligible par jour (kWh)',
-                      helperText:
-                          'Laissez vide pour ne pas appliquer de plafond.',
-                    ),
-                  ),
-                if (programs.isNotEmpty)
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final date = await showDatePicker(
-                        context: context,
-                        initialDate: DateTime.now(),
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime.now().add(
-                          const Duration(days: 3650),
-                        ),
-                      );
-                      if (date != null) setDialogState(() => validUntil = date);
-                    },
-                    icon: const Icon(Icons.event_outlined),
-                    label: Text(
-                      validUntil == null
-                          ? 'Promotion sans date de fin'
-                          : 'Jusqu’au ${validUntil!.day}/${validUntil!.month}/${validUntil!.year}',
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Annuler'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                if (name.text.trim().isEmpty) return;
-                final rules = _StationRules(
-                  favorite: false,
-                  priceEuroPerKwh: _number(price.text),
-                  loyaltyEuroPerKwh: _number(loyaltyRate.text),
-                  dailyCapKwh: _number(dailyCap.text),
-                  validUntil: validUntil,
-                  programId: programId,
-                );
-                final id = 'station-${DateTime.now().microsecondsSinceEpoch}';
-                await widget.ref
-                    .read(stationRepositoryProvider)
-                    .insert(
-                      StationsCompanion.insert(
-                        id: id,
-                        name: name.text.trim(),
-                        address: Value(
-                          address.text.trim().isEmpty
-                              ? null
-                              : address.text.trim(),
-                        ),
-                        notes: Value(rules.encode()),
-                      ),
-                    );
-                created = Station(
-                  id: id,
-                  name: name.text.trim(),
-                  address: address.text.trim().isEmpty
-                      ? null
-                      : address.text.trim(),
-                  operatorId: null,
-                  latitude: null,
-                  longitude: null,
-                  stationType: null,
-                  energyTypes: '',
-                  notes: rules.encode(),
-                  createdAt: DateTime.now(),
-                );
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-              },
-              child: const Text('Enregistrer la borne'),
-            ),
-          ],
-        ),
-      ),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    name.dispose();
-    address.dispose();
-    price.dispose();
-    loyaltyRate.dispose();
-    dailyCap.dispose();
-    return created;
-  }
-
-  Future<void> _save() async {
-    if (!_form.currentState!.validate()) return;
-    setState(() => _saving = true);
-    final now = DateTime.now();
-    final units =
-        widget.ref.read(trackingUnitsProvider).valueOrNull ??
-        const TrackingUnits();
-    final qty = _quantityValue(units);
-    final station =
-        (widget.ref.read(stationsProvider).valueOrNull ?? const <Station>[])
-            .where((item) => item.id == _stationId)
-            .firstOrNull;
-    final stationRules = _rules(station);
-    final paid = _amount.text.trim().isNotEmpty
+ …5394 tokens truncated…mount.text.trim().isNotEmpty
         ? (_number(_amount.text) * 100).round()
-        : (_electric && stationRules.priceEuroPerKwh > 0
-              ? (qty * stationRules.priceEuroPerKwh * 100).round()
+        : (_electric && effectiveStationPrice > 0
+              ? (qty * effectiveStationPrice * 100).round()
               : 0);
     var loyaltyValue = _stationId != null && !_applyLoyalty
         ? 0.0
@@ -828,14 +693,66 @@ class _EnergyFormState extends State<_EnergyForm> {
                   final selected = stations
                       .where((item) => item.id == _stationId)
                       .firstOrNull;
-                  return OutlinedButton.icon(
-                    onPressed: () => _chooseStation(stations),
-                    icon: const Icon(Icons.ev_station_rounded),
-                    label: Text(
-                      selected == null ? 'Choisir une borne' : selected.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                  final rules = _rules(selected);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => _chooseStation(stations),
+                        icon: const Icon(Icons.ev_station_rounded),
+                        label: Text(
+                          selected == null
+                              ? 'Choisir une borne'
+                              : selected.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (rules.profiles.isNotEmpty)
+                        DropdownButtonFormField<int>(
+                          key: ValueKey(
+                            'station-profile-${selected?.id ?? 'none'}',
+                          ),
+                          initialValue: _profileIndex.clamp(
+                            0,
+                            rules.profiles.length - 1,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Puissance de recharge',
+                          ),
+                          items: rules.profiles
+                              .asMap()
+                              .entries
+                              .map(
+                                (entry) => DropdownMenuItem(
+                                  value: entry.key,
+                                  child: Text(
+                                    '${entry.value.powerKw.toStringAsFixed(1)} kW · ${entry.value.priceEuroPerKwh.toStringAsFixed(2)} €/kWh',
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (value) {
+                            if (value == null) return;
+                            setState(() {
+                              _profileIndex = value;
+                              if (_quantity.text.trim().isNotEmpty) {
+                                final units =
+                                    widget.ref
+                                        .read(trackingUnitsProvider)
+                                        .valueOrNull ??
+                                    const TrackingUnits();
+                                _amount.text =
+                                    (_quantityValue(units) *
+                                            rules
+                                                .profiles[value]
+                                                .priceEuroPerKwh)
+                                        .toStringAsFixed(2);
+                              }
+                            });
+                          },
+                        ),
+                    ],
                   );
                 },
               ),
@@ -1213,11 +1130,13 @@ class _StationRules {
     this.dailyCapKwh = 0,
     this.validUntil,
     this.programId,
+    this.profiles = const [],
   });
   final bool favorite;
   final double priceEuroPerKwh, loyaltyEuroPerKwh, dailyCapKwh;
   final DateTime? validUntil;
   final String? programId;
+  final List<_StationProfile> profiles;
   factory _StationRules.read(String? raw) {
     if (raw == null || raw.isEmpty) return const _StationRules();
     try {
@@ -1231,6 +1150,10 @@ class _StationRules {
             ? null
             : DateTime.tryParse(data['validUntil'] as String),
         programId: data['programId'] as String?,
+        profiles: (data['profiles'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(_StationProfile.fromJson)
+            .toList(),
       );
     } catch (_) {
       return const _StationRules();
@@ -1243,6 +1166,7 @@ class _StationRules {
     dailyCapKwh: dailyCapKwh,
     validUntil: validUntil,
     programId: programId,
+    profiles: profiles,
   );
   String encode() => jsonEncode({
     'favorite': favorite,
@@ -1251,5 +1175,26 @@ class _StationRules {
     'dailyCapKwh': dailyCapKwh,
     'validUntil': validUntil?.toIso8601String(),
     'programId': programId,
+    'profiles': profiles.map((profile) => profile.toJson()).toList(),
   });
+}
+
+class _StationProfile {
+  const _StationProfile({required this.powerKw, required this.priceEuroPerKwh});
+  final double powerKw;
+  final double priceEuroPerKwh;
+  factory _StationProfile.fromJson(Map<String, dynamic> json) =>
+      _StationProfile(
+        powerKw: (json['powerKw'] as num?)?.toDouble() ?? 0,
+        priceEuroPerKwh: (json['priceEuroPerKwh'] as num?)?.toDouble() ?? 0,
+      );
+  Map<String, dynamic> toJson() => {
+    'powerKw': powerKw,
+    'priceEuroPerKwh': priceEuroPerKwh,
+  };
+}
+
+class _StationProfileDraft {
+  final power = TextEditingController(text: '7.4');
+  final price = TextEditingController();
 }

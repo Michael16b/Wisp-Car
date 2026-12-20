@@ -21,9 +21,9 @@ class VehicleImageSearch {
           .replaceAll('ü', 'u')
           .replaceAll('ç', 'c');
       final queries = <String>{
-        'intitle:"$ascii"',
-        '"$ascii" car',
-        '$ascii automobile',
+        'intitle:"$ascii" mime:png',
+        '"$ascii" car transparent png',
+        '$ascii automobile mime:png',
       };
       for (final search in queries) {
         final uri = Uri.https('commons.wikimedia.org', '/w/api.php', {
@@ -61,7 +61,7 @@ class VehicleImageSearch {
           final mime = '${item['mime'] ?? ''}';
           if (url is! String ||
               !url.startsWith('https://') ||
-              !mime.startsWith('image/')) {
+              mime != 'image/png') {
             continue;
           }
           final title = '${page['title'] ?? ''}'.toLowerCase();

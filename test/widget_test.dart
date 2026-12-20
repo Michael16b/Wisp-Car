@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/native.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'package:wisp_car/core/database/app_database.dart';
@@ -11,6 +12,7 @@ import 'package:wisp_car/features/energy/presentation/energy_providers.dart';
 import 'package:wisp_car/features/trips/presentation/trips_providers.dart';
 import 'package:wisp_car/features/vehicles/presentation/vehicles_providers.dart';
 import 'package:wisp_car/features/vehicles/presentation/vehicle_form_screen.dart';
+import 'package:wisp_car/features/trips/presentation/trip_form_screen.dart';
 
 void main() {
   setUpAll(() async => initializeDateFormatting('fr_FR'));
@@ -99,5 +101,56 @@ void main() {
     await tester.pump();
     expect(find.text('Étape 3 sur 3'), findsOneWidget);
     expect(find.text('Créer le véhicule'), findsOneWidget);
+  });
+
+  testWidgets('editing a trip tolerates duplicate and archived vehicle rows', (
+    tester,
+  ) async {
+    final database = AppDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    final now = DateTime.now();
+    await database
+        .into(database.vehicles)
+        .insert(
+          VehiclesCompanion.insert(
+            id: 'vehicle-archived',
+            name: 'Citroën ë-C3',
+            energyType: 'electric',
+            archived: const Value(true),
+          ),
+        );
+    await database
+        .into(database.trips)
+        .insert(
+          TripsCompanion.insert(
+            id: 'trip-edit',
+            vehicleId: 'vehicle-archived',
+            tripDate: now,
+            distanceMeters: 12000,
+          ),
+        );
+    final trip = await (database.select(database.trips)..limit(1)).getSingle();
+    final archived = await (database.select(
+      database.vehicles,
+    )..limit(1)).getSingle();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(database),
+          activeVehiclesProvider.overrideWith(
+            (ref) => Stream.value([archived, archived]),
+          ),
+          allVehiclesProvider.overrideWith(
+            (ref) => Stream.value([archived, archived]),
+          ),
+        ],
+        child: MaterialApp(home: TripFormScreen(trip: trip)),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Citroën ë-C3'), findsOneWidget);
   });
 }

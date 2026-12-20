@@ -16,6 +16,11 @@ class MileageSettingsScreen extends ConsumerStatefulWidget {
 class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
   final _previousKm = TextEditingController();
   final _companyRate = TextEditingController(text: '0,60');
+  final List<_MileageTierDraft> _tiers = [
+    _MileageTierDraft(limit: '5000', rate: '0,60'),
+    _MileageTierDraft(limit: '20000', rate: '0,45'),
+    _MileageTierDraft(limit: '', rate: '0,30'),
+  ];
   String _scale = 'fiscal';
   bool _professionalUse = false;
   bool _resetEachFiscalYear = true;
@@ -42,6 +47,22 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
         _previousKm.text = '${values['previousAnnualKm'] ?? 0}';
         _companyRate.text = '${values['companyRateEuroPerKm'] ?? .6}'
             .replaceAll('.', ',');
+        final savedTiers = values['customTiers'] as List?;
+        if (savedTiers != null && savedTiers.isNotEmpty) {
+          for (final tier in _tiers) {
+            tier.dispose();
+          }
+          _tiers
+            ..clear()
+            ..addAll(
+              savedTiers.whereType<Map>().map(
+                (tier) => _MileageTierDraft(
+                  limit: '${tier['upperKm'] ?? ''}',
+                  rate: '${tier['rateEuroPerKm'] ?? 0.6}'.replaceAll('.', ','),
+                ),
+              ),
+            );
+        }
         _resetEachFiscalYear = values['resetEachFiscalYear'] as bool? ?? true;
         _electricUplift = values['electricUplift'] as bool? ?? true;
         final savedYear = (values['previousAnnualKmYear'] as num?)?.toInt();
@@ -59,6 +80,9 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
   void dispose() {
     _previousKm.dispose();
     _companyRate.dispose();
+    for (final tier in _tiers) {
+      tier.dispose();
+    }
     super.dispose();
   }
 
@@ -75,6 +99,15 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
         'electricUplift': _electricUplift,
         'companyRateEuroPerKm':
             double.tryParse(_companyRate.text.replaceAll(',', '.')) ?? .6,
+        'customTiers': _tiers
+            .map(
+              (tier) => {
+                'upperKm': int.tryParse(tier.limit.text.trim()),
+                'rateEuroPerKm':
+                    double.tryParse(tier.rate.text.replaceAll(',', '.')) ?? 0,
+              },
+            )
+            .toList(),
         'source': 'fiscal-2026',
       }),
     );
@@ -152,6 +185,11 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
                       icon: Icon(Icons.business_outlined),
                       label: Text('Entreprise'),
                     ),
+                    ButtonSegment(
+                      value: 'custom',
+                      icon: Icon(Icons.tune_rounded),
+                      label: Text('Personnalisé'),
+                    ),
                   ],
                   selected: {_scale},
                   onSelectionChanged: (value) =>
@@ -167,6 +205,66 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Taux convenu avec l’entreprise (€/km)',
                     ),
+                  ),
+                ],
+                if (_scale == 'custom') ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Tranches progressives',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const Text(
+                    'Chaque taux s’applique uniquement aux kilomètres de sa tranche. Laissez la dernière limite vide pour la rendre sans plafond.',
+                  ),
+                  const SizedBox(height: 8),
+                  ..._tiers.asMap().entries.map(
+                    (entry) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: entry.value.limit,
+                              keyboardType: TextInputType.number,
+                              decoration: InputDecoration(
+                                labelText: entry.key == _tiers.length - 1
+                                    ? 'Jusqu’à km · vide = sans limite'
+                                    : 'Limite de tranche (km)',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 120,
+                            child: TextFormField(
+                              controller: entry.value.rate,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                labelText: '€/km',
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Supprimer la tranche',
+                            onPressed: _tiers.length <= 1
+                                ? null
+                                : () => setState(() {
+                                    _tiers.removeAt(entry.key).dispose();
+                                  }),
+                            icon: const Icon(Icons.remove_circle_outline),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        setState(() => _tiers.add(_MileageTierDraft())),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Ajouter une tranche'),
                   ),
                 ],
                 const SizedBox(height: 18),
@@ -213,7 +311,9 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
                           child: Text(
                             _scale == 'fiscal'
                                 ? 'Barème officiel 2026 : taux selon la puissance fiscale et le cumul annuel. Le calcul du véhicule électrique applique la majoration de 20 %.'
-                                : 'Votre taux entreprise s’applique à chaque trajet. Le cumul annuel reste suivi pour faciliter vos justificatifs.',
+                                : _scale == 'company'
+                                ? 'Votre taux entreprise s’applique à chaque trajet. Le cumul annuel reste suivi pour faciliter vos justificatifs.'
+                                : 'Vos tranches s’appliquent progressivement au cumul annuel de kilomètres professionnels.',
                           ),
                         ),
                       ],
@@ -236,4 +336,16 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
             ],
           ),
   );
+}
+
+class _MileageTierDraft {
+  _MileageTierDraft({String limit = '', String rate = '0,60'})
+    : limit = TextEditingController(text: limit),
+      rate = TextEditingController(text: rate);
+  final TextEditingController limit;
+  final TextEditingController rate;
+  void dispose() {
+    limit.dispose();
+    rate.dispose();
+  }
 }

@@ -45,6 +45,31 @@ class MileageCalculationResult {
 class MileageCalculator {
   const MileageCalculator();
 
+  int calculateProgressiveMileageCents({
+    required List<MileageBracket> brackets,
+    required int previousAnnualMeters,
+    required int tripMeters,
+  }) {
+    if (previousAnnualMeters < 0 || tripMeters < 0) {
+      throw ArgumentError('Les distances doivent être positives ou nulles.');
+    }
+    final before = calculate(
+      MileageCalculationInput(
+        distanceMeters: previousAnnualMeters,
+        kind: MileageScaleKind.fiscal,
+        brackets: brackets,
+      ),
+    ).amountCents;
+    final after = calculate(
+      MileageCalculationInput(
+        distanceMeters: previousAnnualMeters + tripMeters,
+        kind: MileageScaleKind.fiscal,
+        brackets: brackets,
+      ),
+    ).amountCents;
+    return (after - before).clamp(0, 1000000000);
+  }
+
   MileageCalculationResult calculate(MileageCalculationInput input) {
     if (input.distanceMeters < 0) {
       throw ArgumentError.value(

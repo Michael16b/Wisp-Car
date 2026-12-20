@@ -43,6 +43,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
   Timer? _destinationSearchTimer;
   bool _routing = false;
   bool _saving = false;
+  bool _professionalUse = false;
   TrackingUnits _units = const TrackingUnits();
 
   @override
@@ -63,7 +64,24 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
     _date = trip?.tripDate ?? DateTime.now();
     _vehicleId = trip?.vehicleId ?? '';
     _tripType = trip?.tripType ?? 'professional';
+    _loadMileagePreferences();
     _loadUnits();
+  }
+
+  Future<void> _loadMileagePreferences() async {
+    final json = await SettingsRepository(
+      ref.read(appDatabaseProvider),
+    ).getJson('mileage_preferences');
+    if (!mounted) return;
+    if (json != null) {
+      try {
+        _professionalUse =
+            (jsonDecode(json) as Map<String, dynamic>)['professionalUse'] ==
+            true;
+      } catch (_) {}
+    }
+    if (!_professionalUse && widget.trip == null) _tripType = 'personal';
+    setState(() {});
   }
 
   Future<void> _loadUnits() async {
@@ -403,6 +421,12 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
               .amountCents
         : scale == 'company'
         ? (distanceKm * companyRate * 100).round()
+        : scale == 'custom'
+        ? _customMileageAmountCents(
+            preferences['customTiers'] as List? ?? const [],
+            yearToDateKm,
+            distanceKm.round(),
+          )
         : FrenchMileageScale.reimbursementCents(
             yearToDateKm: yearToDateKm,
             tripKm: distanceKm.round(),
@@ -447,6 +471,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
       await repository.updateById(
         widget.trip!.id,
         TripsCompanion(
+          vehicleId: Value(_vehicleId),
           tripDate: Value(_date),
           departure: Value(
             _departure.text.trim().isEmpty ? null : _departure.text.trim(),
@@ -466,9 +491,39 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
     if (mounted) context.pop();
   }
 
+  int _customMileageAmountCents(
+    List<dynamic> rawTiers,
+    int startKm,
+    int tripKm,
+  ) {
+    final tiers = <MileageBracket>[];
+    var lowerKm = 0;
+    for (final raw in rawTiers.whereType<Map>()) {
+      final rate = (raw['rateEuroPerKm'] as num?)?.toDouble() ?? 0;
+      final upper = (raw['upperKm'] as num?)?.toInt();
+      if (rate < 0 || (upper != null && upper <= lowerKm)) continue;
+      tiers.add(
+        MileageBracket(
+          lowerMeters: lowerKm * 1000,
+          upperMeters: upper == null ? null : upper * 1000,
+          rateMicroEurosPerKm: (rate * 1000000).round(),
+        ),
+      );
+      if (upper == null) break;
+      lowerKm = upper;
+    }
+    if (tiers.isEmpty) return 0;
+    return const MileageCalculator().calculateProgressiveMileageCents(
+      brackets: tiers,
+      previousAnnualMeters: startKm.clamp(0, 1000000) * 1000,
+      tripMeters: tripKm.clamp(0, 1000000) * 1000,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final vehicles = ref.watch(activeVehiclesProvider);
+    final allVehicles = ref.watch(allVehiclesProvider);
     final selectedVehicle = vehicles.valueOrNull
         ?.where((vehicle) => vehicle.id == _vehicleId)
         .firstOrNull;
@@ -505,17 +560,40 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
               error: (error, stack) =>
                   Text('Impossible de charger les véhicules: $error'),
               data: (items) {
-                if (_vehicleId.isEmpty && items.isNotEmpty) {
+                final uniqueById = <String, Vehicle>{};
+                for (final item in items) {
+                  uniqueById.putIfAbsent(item.id, () => item);
+                }
+                final selectable = uniqueById.values.toList();
+                if (_vehicleId.isNotEmpty &&
+                    !uniqueById.containsKey(_vehicleId) &&
+                    selectable.isEmpty &&
+                    allVehicles.isLoading) {
+                  return const LinearProgressIndicator();
+                }
+                if (_vehicleId.isNotEmpty &&
+                    !uniqueById.containsKey(_vehicleId)) {
+                  final archived = allVehicles.valueOrNull
+                      ?.where((item) => item.id == _vehicleId)
+                      .firstOrNull;
+                  if (archived != null) selectable.add(archived);
+                }
+                if (_vehicleId.isNotEmpty &&
+                    !selectable.any((item) => item.id == _vehicleId) &&
+                    allVehicles.hasValue) {
+                  _vehicleId = selectable.isNotEmpty ? selectable.first.id : '';
+                }
+                if (_vehicleId.isEmpty && selectable.isNotEmpty) {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (mounted && _vehicleId.isEmpty) {
-                      setState(() => _vehicleId = items.first.id);
+                      setState(() => _vehicleId = selectable.first.id);
                     }
                   });
                 }
                 return DropdownButtonFormField<String>(
                   initialValue: _vehicleId.isEmpty ? null : _vehicleId,
                   decoration: const InputDecoration(labelText: 'Véhicule'),
-                  items: items
+                  items: selectable
                       .map(
                         (vehicle) => DropdownMenuItem(
                           value: vehicle.id,
@@ -530,13 +608,17 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
             ),
             const SizedBox(height: 12),
             SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(
-                  value: 'professional',
-                  label: Text('Professionnel'),
+              segments: [
+                if (_professionalUse || widget.trip?.tripType == 'professional')
+                  const ButtonSegment(
+                    value: 'professional',
+                    label: Text('Professionnel'),
+                  ),
+                const ButtonSegment(
+                  value: 'personal',
+                  label: Text('Personnel'),
                 ),
-                ButtonSegment(value: 'personal', label: Text('Personnel')),
-                ButtonSegment(value: 'other', label: Text('Autre')),
+                const ButtonSegment(value: 'other', label: Text('Autre')),
               ],
               selected: {_tripType},
               onSelectionChanged: (values) =>
@@ -652,20 +734,6 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _rate,
-              decoration: const InputDecoration(
-                labelText: 'Taux personnalisé (€/km) · facultatif',
-                helperText:
-                    'Laissez vide pour appliquer votre barème kilométrique.',
-              ),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              validator: (value) =>
-                  _parseDouble(value ?? '') < 0 ? 'Tarif invalide' : null,
-            ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _reimbursed,

@@ -171,21 +171,6 @@ void main() {
       '42',
     );
     await tester.scrollUntilVisible(
-      find.widgetWithText(
-        TextFormField,
-        'Taux personnalisé (€/km) · facultatif',
-      ),
-      240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.enterText(
-      find.widgetWithText(
-        TextFormField,
-        'Taux personnalisé (€/km) · facultatif',
-      ),
-      '0.5',
-    );
-    await tester.scrollUntilVisible(
       find.text('Enregistrer le trajet'),
       240,
       scrollable: find.byType(Scrollable).first,
@@ -194,7 +179,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 450));
     await tester.tap(find.text('Enregistrer le trajet'));
     await tester.pump(const Duration(milliseconds: 450));
-    expect((await TripRepository(database).watchAll().first), hasLength(1));
+    final savedTrips = await TripRepository(database).watchAll().first;
+    expect(savedTrips, hasLength(1));
+    expect(savedTrips.single.mileageAmountCents, 2310);
 
     await tester.tap(find.text('Ajouter').first);
     await tester.pump(const Duration(milliseconds: 450));

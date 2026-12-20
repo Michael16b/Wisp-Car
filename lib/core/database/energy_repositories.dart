@@ -67,6 +67,12 @@ class ChargingRepository {
   Future<int> insert(ChargingSessionsCompanion companion) {
     return database.into(database.chargingSessions).insert(companion);
   }
+
+  Future<int> deleteById(String id) {
+    return (database.delete(
+      database.chargingSessions,
+    )..where((table) => table.id.equals(id))).go();
+  }
 }
 
 class FuelSessionRepository {
@@ -81,5 +87,11 @@ class FuelSessionRepository {
 
   Future<int> insert(FuelSessionsCompanion companion) {
     return database.into(database.fuelSessions).insert(companion);
+  }
+
+  Future<int> deleteById(String id) {
+    return (database.delete(
+      database.fuelSessions,
+    )..where((table) => table.id.equals(id))).go();
   }
 }

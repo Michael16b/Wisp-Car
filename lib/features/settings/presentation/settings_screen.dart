@@ -41,12 +41,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ? false
           : (jsonDecode(values[0]!) as Map<String, dynamic>)['enabled'] == true;
       final theme = values[1] == null
-          ? ThemeMode.dark
+          ? ThemeMode.system
           : ThemeMode.values.firstWhere(
               (mode) =>
                   mode.name ==
                   (jsonDecode(values[1]!) as Map<String, dynamic>)['mode'],
-              orElse: () => ThemeMode.dark,
+              orElse: () => ThemeMode.system,
             );
       setState(() => experimentalVehicles = manual);
       ref.read(themeModeProvider.notifier).state = theme;
