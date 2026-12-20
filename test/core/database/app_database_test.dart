@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wisp_car/core/database/app_database.dart';
 import 'package:wisp_car/core/database/repositories.dart';
+import 'package:wisp_car/core/database/energy_repositories.dart';
 
 void main() {
   test('creates the schema and performs vehicle CRUD', () async {
@@ -78,5 +79,30 @@ void main() {
         )
         .getSingle();
     expect(tableCheck.read<int>('count'), 1);
+  });
+
+  test('stores a charging session with its energy and paid amount', () async {
+    final database = AppDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    await VehicleRepository(database).insert(
+      VehiclesCompanion.insert(
+        id: 'energy-car',
+        name: 'Megane',
+        energyType: 'electric',
+      ),
+    );
+    final repository = ChargingRepository(database);
+    await repository.insert(
+      ChargingSessionsCompanion.insert(
+        id: 'charge-1',
+        vehicleId: 'energy-car',
+        sessionDate: DateTime(2026, 12, 20),
+        energyWh: const Value(22500),
+        amountPaidCents: const Value(840),
+      ),
+    );
+    final sessions = await database.select(database.chargingSessions).get();
+    expect(sessions.single.energyWh, 22500);
+    expect(sessions.single.amountPaidCents, 840);
   });
 }

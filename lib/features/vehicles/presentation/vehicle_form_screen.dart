@@ -8,9 +8,14 @@ import '../../../core/database/app_database.dart';
 import 'vehicles_providers.dart';
 
 class VehicleFormScreen extends ConsumerStatefulWidget {
-  const VehicleFormScreen({super.key, this.vehicle});
+  const VehicleFormScreen({
+    super.key,
+    this.vehicle,
+    this.experimentalManual = false,
+  });
 
   final Vehicle? vehicle;
+  final bool experimentalManual;
 
   @override
   ConsumerState<VehicleFormScreen> createState() => _VehicleFormScreenState();
@@ -121,7 +126,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     final vehicle = widget.vehicle;
 
     final companion = VehiclesCompanion(
-      name: Value(_name.text.trim()),
+      name: Value(_displayName),
       brand: Value(_brand.text.trim()),
       model: Value(_model.text.trim()),
       year: Value(_parseInt(_year.text)),
@@ -158,7 +163,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
       await repository.insert(
         VehiclesCompanion.insert(
           id: 'vehicle-${DateTime.now().microsecondsSinceEpoch}',
-          name: _name.text.trim(),
+          name: _displayName,
           brand: Value(_brand.text.trim()),
           model: Value(_model.text.trim()),
           year: Value(_parseInt(_year.text)),
@@ -213,15 +218,30 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            TextFormField(
-              controller: _name,
-              decoration: const InputDecoration(labelText: 'Nom personnalisé'),
-              textInputAction: TextInputAction.next,
-              validator: (value) => value == null || value.trim().isEmpty
-                  ? 'Le nom est obligatoire'
-                  : null,
-            ),
-            const SizedBox(height: 12),
+            if (isEditing) ...[
+              TextFormField(
+                controller: _name,
+                decoration: const InputDecoration(labelText: 'Nom du véhicule'),
+              ),
+              const SizedBox(height: 12),
+            ] else ...[
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.auto_awesome),
+                  title: Text(
+                    widget.experimentalManual
+                        ? 'Configuration expérimentale'
+                        : 'Configuration guidée',
+                  ),
+                  subtitle: Text(
+                    widget.experimentalManual
+                        ? 'Saisie manuelle des caractéristiques'
+                        : 'Choisissez un modèle dans le catalogue, les détails seront préremplis si disponibles.',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             SegmentedButton<String>(
               segments: const [
                 ButtonSegment(
@@ -247,6 +267,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
             const SizedBox(height: 12),
             TextFormField(
               controller: _brand,
+              readOnly: !widget.experimentalManual && !isEditing,
               decoration: const InputDecoration(labelText: 'Marque'),
             ),
             const SizedBox(height: 8),
@@ -258,6 +279,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
             const SizedBox(height: 12),
             TextFormField(
               controller: _model,
+              readOnly: !widget.experimentalManual && !isEditing,
               decoration: const InputDecoration(labelText: 'Modèle'),
             ),
             const SizedBox(height: 12),
@@ -429,6 +451,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                       itemCount: results.length,
                       itemBuilder: (_, i) => ListTile(
                         dense: true,
+                        leading: _BrandLogo(brand: results[i].make),
                         title: Text(results[i].model),
                         subtitle: Text(results[i].make),
                         onTap: () => Navigator.pop(dialogContext, results[i]),
@@ -455,6 +478,62 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
         _name.text = '${picked.make} ${picked.model}';
       }
     }
+  }
+
+  String get _displayName {
+    final custom = _name.text.trim();
+    if (custom.isNotEmpty) return custom;
+    final model = _model.text.trim();
+    final brand = _brand.text.trim();
+    return [brand, model].where((x) => x.isNotEmpty).join(' ').isEmpty
+        ? 'Ma voiture'
+        : [brand, model].where((x) => x.isNotEmpty).join(' ');
+  }
+}
+
+class _BrandLogo extends StatelessWidget {
+  const _BrandLogo({required this.brand});
+  final String brand;
+
+  static const _domains = <String, String>{
+    'audi': 'audi.com',
+    'bmw': 'bmw.com',
+    'citroen': 'citroen.com',
+    'dacia': 'dacia.com',
+    'fiat': 'fiat.com',
+    'ford': 'ford.com',
+    'hyundai': 'hyundai.com',
+    'kia': 'kia.com',
+    'mercedes-benz': 'mercedes-benz.com',
+    'nissan': 'nissan.com',
+    'peugeot': 'peugeot.com',
+    'renault': 'renault.com',
+    'tesla': 'tesla.com',
+    'toyota': 'toyota.com',
+    'volkswagen': 'volkswagen.com',
+    'volvo': 'volvocars.com',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final key = brand.toLowerCase().replaceAll('ë', 'e');
+    final domain = _domains[key];
+    return CircleAvatar(
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: domain == null
+          ? Text(brand.isEmpty ? '?' : brand.characters.first.toUpperCase())
+          : ClipOval(
+              child: Image.network(
+                'https://logo.clearbit.com/$domain',
+                width: 28,
+                height: 28,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => Text(
+                  brand.isEmpty ? '?' : brand.characters.first.toUpperCase(),
+                ),
+              ),
+            ),
+    );
   }
 }
 

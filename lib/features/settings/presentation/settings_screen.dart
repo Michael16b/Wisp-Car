@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'dart:convert';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/theme_provider.dart';
-import 'package:go_router/go_router.dart';
+import '../../../core/database/database_providers.dart';
+import '../../../core/database/repositories.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -16,6 +19,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool compactValues = false;
   bool showEstimatedValues = true;
   bool notifications = true;
+  bool experimentalVehicles = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadExperimental();
+  }
+
+  Future<void> _loadExperimental() async {
+    final json = await SettingsRepository(
+      ref.read(appDatabaseProvider),
+    ).getJson('experimental_manual_vehicles');
+    if (!mounted || json == null) return;
+    try {
+      setState(
+        () => experimentalVehicles =
+            (jsonDecode(json) as Map<String, dynamic>)['enabled'] == true,
+      );
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -99,6 +122,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 subtitle: Text('Centimes • demi-centime supérieur'),
                 trailing: Icon(Icons.chevron_right),
               ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _SettingsSection(
+            title: 'Expérimental',
+            children: [
+              SwitchListTile(
+                value: experimentalVehicles,
+                title: const Text('Configuration manuelle des véhicules'),
+                subtitle: const Text(
+                  'Autorise la création d’un véhicule sans sélection du catalogue.',
+                ),
+                onChanged: (value) async {
+                  setState(() => experimentalVehicles = value);
+                  await SettingsRepository(
+                    ref.read(appDatabaseProvider),
+                  ).setJson(
+                    'experimental_manual_vehicles',
+                    jsonEncode({'enabled': value}),
+                  );
+                },
+              ),
+              if (experimentalVehicles) ...[
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.science_outlined),
+                  title: const Text('Créer un véhicule manuellement'),
+                  subtitle: const Text(
+                    'Saisie des caractéristiques techniques',
+                  ),
+                  onTap: () => context.push('/vehicles/new?mode=manual'),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 12),

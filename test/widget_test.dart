@@ -21,7 +21,8 @@ void main() {
 
     expect(find.text('Accueil'), findsOneWidget);
     expect(find.text('Trajets'), findsOneWidget);
-    expect(find.text('Énergie'), findsOneWidget);
+    expect(find.text('Statistiques'), findsOneWidget);
+    expect(find.text('Réglages'), findsOneWidget);
   });
 
   testWidgets('dashboard uses the saved vehicle and its range', (tester) async {

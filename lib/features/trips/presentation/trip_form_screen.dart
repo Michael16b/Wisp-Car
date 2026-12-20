@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
@@ -29,6 +30,9 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
   late DateTime _date;
   late String _vehicleId;
   late String _tripType;
+  List<double>? _departurePoint;
+  List<double>? _destinationPoint;
+  bool _routing = false;
   bool _saving = false;
 
   @override
@@ -63,6 +67,147 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
 
   double _parseDouble(String value) =>
       double.tryParse(value.trim().replaceAll(',', '.')) ?? 0;
+
+  Future<void> _searchPlace(TextEditingController field, bool departure) async {
+    final query = field.text.trim();
+    if (query.length < 3) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Saisissez au moins 3 caractères pour rechercher un lieu.',
+          ),
+        ),
+      );
+      return;
+    }
+    try {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 8);
+      final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
+        'q': query,
+        'format': 'jsonv2',
+        'limit': '5',
+        'countrycodes': 'fr',
+      });
+      final request = await client.getUrl(uri);
+      request.headers.set(
+        HttpHeaders.userAgentHeader,
+        'WispCar/1.0 (route search)',
+      );
+      final response = await request.close();
+      final rows =
+          jsonDecode(await response.transform(utf8.decoder).join()) as List;
+      client.close(force: true);
+      if (!mounted) return;
+      if (rows.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Aucun lieu trouvé. Vérifiez le nom ou saisissez la distance.',
+            ),
+          ),
+        );
+        return;
+      }
+      final selected = await showModalBottomSheet<Map<String, dynamic>>(
+        context: context,
+        showDragHandle: true,
+        builder: (context) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(12),
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  'Choisir un lieu',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              ...rows.map(
+                (row) => ListTile(
+                  leading: const Icon(Icons.location_on_outlined),
+                  title: Text(
+                    '${row['name'] ?? row['display_name']}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    '${row['display_name']}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () =>
+                      Navigator.pop(context, row as Map<String, dynamic>),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (selected == null || !mounted) return;
+      field.text = '${selected['name'] ?? selected['display_name']}';
+      final point = [
+        double.parse('${selected['lon']}'),
+        double.parse('${selected['lat']}'),
+      ];
+      setState(() {
+        if (departure) {
+          _departurePoint = point;
+        } else {
+          _destinationPoint = point;
+        }
+      });
+      await _calculateRoute();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Recherche cartographique indisponible. Vous pouvez saisir la distance manuellement.',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _calculateRoute() async {
+    final start = _departurePoint;
+    final end = _destinationPoint;
+    if (start == null || end == null) return;
+    setState(() => _routing = true);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final uri = Uri.https(
+        'router.project-osrm.org',
+        '/route/v1/driving/${start[0]},${start[1]};${end[0]},${end[1]}',
+        {'overview': 'false'},
+      );
+      final response = await (await client.getUrl(uri)).close();
+      final payload =
+          jsonDecode(await response.transform(utf8.decoder).join())
+              as Map<String, dynamic>;
+      final routes = payload['routes'] as List? ?? const [];
+      if (routes.isNotEmpty && mounted) {
+        _distance.text = (((routes.first as Map)['distance'] as num) / 1000)
+            .toStringAsFixed(1);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Calcul de l’itinéraire impossible. Entrez la distance manuellement.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      client.close(force: true);
+      if (mounted) setState(() => _routing = false);
+    }
+  }
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
@@ -203,18 +348,35 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
             const SizedBox(height: 12),
             TextFormField(
               controller: _departure,
-              decoration: const InputDecoration(labelText: 'Départ'),
+              decoration: InputDecoration(
+                labelText: 'Départ',
+                suffixIcon: IconButton(
+                  tooltip: 'Rechercher sur la carte',
+                  icon: const Icon(Icons.map_outlined),
+                  onPressed: () => _searchPlace(_departure, true),
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _destination,
-              decoration: const InputDecoration(labelText: 'Destination'),
+              decoration: InputDecoration(
+                labelText: 'Destination',
+                suffixIcon: IconButton(
+                  tooltip: 'Rechercher sur la carte',
+                  icon: const Icon(Icons.map_outlined),
+                  onPressed: () => _searchPlace(_destination, false),
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _distance,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Distance aller (km)',
+                helperText: _routing
+                    ? 'Calcul de l’itinéraire…'
+                    : 'Distance calculée depuis les lieux choisis ou saisie manuellement.',
               ),
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,

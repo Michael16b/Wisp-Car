@@ -32,6 +32,7 @@ final appRouter = GoRouter(
       path: '/trips/new',
       builder: (context, state) => const TripFormScreen(),
     ),
+    GoRoute(path: '/energy', redirect: (context, state) => '/trips'),
     GoRoute(
       path: '/trips/:id/edit',
       builder: (context, state) {
@@ -46,7 +47,9 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: '/vehicles/new',
-      builder: (context, state) => const VehicleFormScreen(),
+      builder: (context, state) => VehicleFormScreen(
+        experimentalManual: state.uri.queryParameters['mode'] == 'manual',
+      ),
     ),
     GoRoute(
       path: '/vehicles/:id/edit',
@@ -75,14 +78,6 @@ final appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/trips',
-              builder: (context, state) => const TripsScreen(),
-            ),
-          ],
-        ),
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/energy',
               builder: (context, state) => const EnergyScreen(),
             ),
           ],
@@ -123,11 +118,6 @@ class WispNavigationShell extends StatelessWidget {
       icon: Icon(Icons.route_outlined),
       selectedIcon: Icon(Icons.route),
       label: 'Trajets',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.bolt_outlined),
-      selectedIcon: Icon(Icons.bolt),
-      label: 'Énergie',
     ),
     NavigationDestination(
       icon: Icon(Icons.insights_outlined),
