@@ -43,6 +43,7 @@ flutter test
 ## État d'avancement
 
 - Phase 1 terminée : projet Android/iOS, dépendances, thèmes clair/sombre, navigation à cinq entrées et documentation initiale.
+- Phase 2 terminée : schéma Drift version 1 avec les tables métier principales, repositories véhicules/settings et persistance SQLite testée.
 - Les données du tableau de bord restent locales et vides jusqu'à ce que l'utilisateur configure ses véhicules et opérations.
 
 Voir [docs/roadmap.md](docs/roadmap.md).
