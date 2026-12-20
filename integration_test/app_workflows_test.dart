@@ -393,9 +393,18 @@ Future<void> _scrollTileIntoTapArea(
   String title,
 ) async {
   final tile = find.text(title);
-  final scrollable = find
-      .ancestor(of: tile, matching: find.byType(Scrollable))
-      .first;
+  final tileScrollables = find.ancestor(
+    of: tile,
+    matching: find.byType(Scrollable),
+  );
+  final scrollable = tileScrollables.evaluate().isNotEmpty
+      ? tileScrollables.first
+      : find
+            .descendant(
+              of: find.byType(Scaffold).last,
+              matching: find.byType(Scrollable),
+            )
+            .first;
   await tester.scrollUntilVisible(tile, 240, scrollable: scrollable);
   await tester.pump();
 }
