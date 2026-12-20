@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 /// Finds an openly licensed reference image for the selected vehicle model.
 /// Images are fetched only when the user chooses the 2D presentation.
@@ -74,7 +76,11 @@ class VehicleImageSearch {
         }
         if (candidates.isNotEmpty) {
           candidates.sort((a, b) => b.score.compareTo(a.score));
-          return candidates.first.url;
+          for (final candidate in candidates.take(5)) {
+            if (await _hasTransparentBackground(client, candidate.url)) {
+              return candidate.url;
+            }
+          }
         }
       }
       return null;
@@ -82,6 +88,50 @@ class VehicleImageSearch {
       return null;
     } finally {
       client.close(force: true);
+    }
+  }
+
+  static Future<bool> _hasTransparentBackground(
+    HttpClient client,
+    String url,
+  ) async {
+    try {
+      final request = await client.getUrl(Uri.parse(url));
+      request.headers.set(
+        HttpHeaders.userAgentHeader,
+        'WispCar/1.0 (transparent vehicle image check)',
+      );
+      final response = await request.close();
+      if (response.statusCode != 200 ||
+          (response.contentLength > 8 * 1024 * 1024)) {
+        return false;
+      }
+      final bytes = await response.fold<List<int>>(
+        <int>[],
+        (buffer, chunk) => buffer..addAll(chunk),
+      );
+      final codec = await ui.instantiateImageCodec(
+        Uint8List.fromList(bytes),
+        targetWidth: 32,
+        targetHeight: 32,
+      );
+      final frame = await codec.getNextFrame();
+      final pixels = await frame.image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      frame.image.dispose();
+      codec.dispose();
+      if (pixels == null) return false;
+      var transparentPixels = 0;
+      var visiblePixels = 0;
+      for (var index = 3; index < pixels.lengthInBytes; index += 4) {
+        final alpha = pixels.getUint8(index);
+        if (alpha < 245) transparentPixels++;
+        if (alpha > 10) visiblePixels++;
+      }
+      return transparentPixels > 8 && visiblePixels > 16;
+    } catch (_) {
+      return false;
     }
   }
 }
