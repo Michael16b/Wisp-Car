@@ -35,23 +35,6 @@ Aucune valeur fiscale, tarifaire ou de marque n'est inventée. Les données offi
   <img src="docs/assets/wisp-car-logo.svg" alt="Logo officiel Wisp Car" width="760">
 </div>
 
-### Captures de l'application
-
-<table>
-  <tr>
-    <td><img src="docs/assets/screenshots/dashboard-mobile.png" alt="Dashboard Wisp Car" width="280"></td>
-    <td><img src="docs/assets/screenshots/trips-mobile.png" alt="Trajets Wisp Car" width="280"></td>
-    <td><img src="docs/assets/screenshots/energy-mobile.png" alt="Énergie Wisp Car" width="280"></td>
-    <td><img src="docs/assets/screenshots/statistics-mobile.png" alt="Statistiques Wisp Car" width="280"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Accueil</b></td>
-    <td align="center"><b>Trajets</b></td>
-    <td align="center"><b>Énergie</b></td>
-    <td align="center"><b>Statistiques</b></td>
-  </tr>
-</table>
-
 ## Fonctionnalités
 
 | Domaine | Fonctionnalités disponibles |

@@ -278,12 +278,6 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
             ),
             const SizedBox(height: 12),
             TextFormField(
-              controller: _fiscalPower,
-              decoration: const InputDecoration(labelText: 'Puissance fiscale'),
-              keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
               controller: _mileage,
               decoration: const InputDecoration(
                 labelText: 'Kilométrage actuel (km)',
@@ -292,57 +286,75 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                 decimal: true,
               ),
             ),
-            if (_energyType == 'electric') ...[
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _batteryCapacity,
-                decoration: const InputDecoration(
-                  labelText: 'Capacité batterie nominale (kWh)',
-                ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _batteryUsable,
-                decoration: const InputDecoration(
-                  labelText: 'Capacité utile (kWh)',
-                ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _wltpRange,
-                decoration: const InputDecoration(
-                  labelText: 'Autonomie WLTP (km)',
-                ),
-                keyboardType: TextInputType.number,
-              ),
-            ] else ...[
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _tankCapacity,
-                decoration: const InputDecoration(
-                  labelText: 'Capacité du réservoir (litres)',
-                ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _consumption,
-              decoration: InputDecoration(
-                labelText: _energyType == 'electric'
-                    ? 'Consommation moyenne (kWh/100 km)'
-                    : 'Consommation moyenne (l/100 km)',
-              ),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+            const SizedBox(height: 4),
+            Card(
+              child: ExpansionTile(
+                leading: const Icon(Icons.tune_rounded),
+                title: const Text('Détails techniques'),
+                subtitle: const Text('Facultatif · modifiables plus tard'),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                children: [
+                  TextFormField(
+                    controller: _fiscalPower,
+                    decoration: const InputDecoration(
+                      labelText: 'Puissance fiscale',
+                    ),
+                    keyboardType: TextInputType.number,
+                  ),
+                  if (_energyType == 'electric') ...[
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _batteryCapacity,
+                      decoration: const InputDecoration(
+                        labelText: 'Capacité batterie nominale (kWh)',
+                      ),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _batteryUsable,
+                      decoration: const InputDecoration(
+                        labelText: 'Capacité utile (kWh)',
+                      ),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _wltpRange,
+                      decoration: const InputDecoration(
+                        labelText: 'Autonomie WLTP (km)',
+                      ),
+                      keyboardType: TextInputType.number,
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _tankCapacity,
+                      decoration: const InputDecoration(
+                        labelText: 'Capacité du réservoir (litres)',
+                      ),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _consumption,
+                    decoration: InputDecoration(
+                      labelText: _energyType == 'electric'
+                          ? 'Consommation moyenne (kWh/100 km)'
+                          : 'Consommation moyenne (l/100 km)',
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 24),
