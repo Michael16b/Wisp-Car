@@ -1,8 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/theme/theme_provider.dart';
 import 'package:go_router/go_router.dart';
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  String themeMode = 'Système';
+  bool compactValues = false;
+  bool showEstimatedValues = true;
+  bool notifications = true;
 
   @override
   Widget build(BuildContext context) {
@@ -11,36 +24,154 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          ListTile(
-            leading: Icon(Icons.palette_outlined),
-            title: Text('Thème'),
-            subtitle: Text('Mode système, clair ou sombre'),
+          _SettingsSection(
+            title: 'Apparence',
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Thème'),
+                    const SizedBox(height: 10),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'Système', label: Text('Système')),
+                        ButtonSegment(value: 'Clair', label: Text('Clair')),
+                        ButtonSegment(value: 'Sombre', label: Text('Sombre')),
+                      ],
+                      selected: {themeMode},
+                      onSelectionChanged: (values) {
+                        final mode = values.first;
+                        setState(() => themeMode = mode);
+                        ref
+                            .read(themeModeProvider.notifier)
+                            .state = mode == 'Sombre'
+                            ? ThemeMode.dark
+                            : mode == 'Clair'
+                            ? ThemeMode.light
+                            : ThemeMode.system;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: compactValues,
+                      title: const Text('Valeurs compactes'),
+                      subtitle: const Text('Affichage court des montants'),
+                      onChanged: (value) =>
+                          setState(() => compactValues = value),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          ListTile(
-            leading: const Icon(Icons.directions_car_outlined),
-            title: const Text('Véhicules'),
-            subtitle: const Text('Gestion des véhicules'),
-            onTap: () => context.push('/vehicles'),
+          const SizedBox(height: 12),
+          _SettingsSection(
+            title: 'Calculs & affichage',
+            children: [
+              SwitchListTile(
+                value: showEstimatedValues,
+                title: const Text('Afficher les estimations'),
+                subtitle: const Text(
+                  'Distinguer le facturé, l’estimé et l’économie nette',
+                ),
+                onChanged: (value) =>
+                    setState(() => showEstimatedValues = value),
+              ),
+              const Divider(height: 1),
+              const ListTile(
+                leading: Icon(Icons.euro_outlined),
+                title: Text('Devise'),
+                subtitle: Text('EUR • €'),
+                trailing: Icon(Icons.chevron_right),
+              ),
+              const ListTile(
+                leading: Icon(Icons.straighten_outlined),
+                title: Text('Unités'),
+                subtitle: Text('Kilomètres • litres • kWh'),
+                trailing: Icon(Icons.chevron_right),
+              ),
+              const ListTile(
+                leading: Icon(Icons.calculate_outlined),
+                title: Text('Arrondis financiers'),
+                subtitle: Text('Centimes • demi-centime supérieur'),
+                trailing: Icon(Icons.chevron_right),
+              ),
+            ],
           ),
-          ListTile(
-            leading: const Icon(Icons.savings_outlined),
-            title: const Text('Fidélité & rentabilité'),
-            subtitle: const Text('Cagnottes, dépenses et indicateurs'),
-            onTap: () => context.push('/profitability'),
+          const SizedBox(height: 12),
+          _SettingsSection(
+            title: 'Données locales',
+            children: [
+              ListTile(
+                leading: const Icon(Icons.directions_car_outlined),
+                title: const Text('Véhicules'),
+                subtitle: const Text('Ajouter, modifier ou archiver'),
+                onTap: () => context.push('/vehicles'),
+              ),
+              const Divider(height: 1),
+              const ListTile(
+                leading: Icon(Icons.rule_outlined),
+                title: Text('Barèmes IK'),
+                subtitle: Text('Fiscal, entreprise ou manuel'),
+                trailing: Icon(Icons.chevron_right),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.savings_outlined),
+                title: const Text('Fidélité & rentabilité'),
+                subtitle: const Text('Cagnottes, dépenses et indicateurs'),
+                onTap: () => context.push('/profitability'),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.backup_outlined),
+                title: const Text('Sauvegarde'),
+                subtitle: const Text('Export, import et restauration'),
+                onTap: () => context.push('/backup'),
+              ),
+            ],
           ),
-          ListTile(
-            leading: Icon(Icons.calculate_outlined),
-            title: Text('Barèmes IK'),
-            subtitle: Text('Fiscal, entreprise ou manuel'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.backup_outlined),
-            title: const Text('Sauvegarde'),
-            subtitle: const Text('Export, import et restauration'),
-            onTap: () => context.push('/backup'),
+          const SizedBox(height: 12),
+          _SettingsSection(
+            title: 'Notifications & confidentialité',
+            children: [
+              SwitchListTile(
+                value: notifications,
+                title: const Text('Rappels'),
+                subtitle: const Text('Relevés, échéances et validations'),
+                onChanged: (value) => setState(() => notifications = value),
+              ),
+              const ListTile(
+                leading: Icon(Icons.lock_outline),
+                title: Text('Données personnelles'),
+                subtitle: Text('Stockées uniquement sur cet appareil'),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+}
+
+class _SettingsSection extends StatelessWidget {
+  const _SettingsSection({required this.title, required this.children});
+  final String title;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        ),
+        ...children,
+      ],
+    ),
+  );
 }

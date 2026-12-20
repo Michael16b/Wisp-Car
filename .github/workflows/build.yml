@@ -110,21 +110,16 @@ jobs:
           name: linux-release
           path: wisp_car-linux.tar.gz
 
-  web:
-    name: Web build (SQLite FFI migration required)
+
+  web-status:
+    name: Web status (awaiting SQLite web adapter)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.35.3'
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - name: Known limitation - web requires SQLite web adapter
-        run: echo "Web build is compiled outside this multi-platform matrix until sqlite3 is adapted for wasm/web."
+      - name: Document web limitation
+        run: echo "Web build deferred until sqlite3 is adapted for wasm/web." > web-status.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: web-release
-          path: build/web
+          name: web-status
+          path: web-status.txt
