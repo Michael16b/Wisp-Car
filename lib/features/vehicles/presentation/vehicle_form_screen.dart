@@ -555,32 +555,32 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            if (widget.experimentalManual &&
-                (isEditing || _setupStep == 0)) ...[
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(
-                    value: 'electric',
-                    label: Text('Électrique'),
-                    icon: Icon(Icons.bolt),
-                  ),
-                  ButtonSegment(
-                    value: 'thermal',
-                    label: Text('Thermique'),
-                    icon: Icon(Icons.local_gas_station),
-                  ),
-                  ButtonSegment(
-                    value: 'hybrid',
-                    label: Text('Hybride'),
-                    icon: Icon(Icons.energy_savings_leaf),
-                  ),
-                ],
-                selected: {_energyType},
-                onSelectionChanged: (values) {
-                  setState(() => _energyType = values.first);
-                  if (!widget.experimentalManual && !isEditing) _loadBrands();
-                },
-              ),
+            if (isEditing || widget.experimentalManual || _setupStep == 0) ...[
+              if (widget.experimentalManual)
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(
+                      value: 'electric',
+                      label: Text('Électrique'),
+                      icon: Icon(Icons.bolt),
+                    ),
+                    ButtonSegment(
+                      value: 'thermal',
+                      label: Text('Thermique'),
+                      icon: Icon(Icons.local_gas_station),
+                    ),
+                    ButtonSegment(
+                      value: 'hybrid',
+                      label: Text('Hybride'),
+                      icon: Icon(Icons.energy_savings_leaf),
+                    ),
+                  ],
+                  selected: {_energyType},
+                  onSelectionChanged: (values) {
+                    setState(() => _energyType = values.first);
+                    if (!widget.experimentalManual && !isEditing) _loadBrands();
+                  },
+                ),
               const SizedBox(height: 12),
               if (!widget.experimentalManual && !isEditing) ...[
                 TextField(
