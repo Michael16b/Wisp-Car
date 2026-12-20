@@ -156,6 +156,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SizedBox(height: 12),
           _SettingsSection(
+            title: 'Modèles 3D',
+            children: [
+              ListTile(
+                leading: const Icon(Icons.view_in_ar_outlined),
+                title: const Text('Compte Sketchfab'),
+                subtitle: const Text(
+                  'Connexion OAuth dans l’application pour accéder à votre compte.',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/settings/sketchfab'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _SettingsSection(
             title: 'Expérimental',
             children: [
               SwitchListTile(

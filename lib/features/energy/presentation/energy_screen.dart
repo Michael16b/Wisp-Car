@@ -349,7 +349,7 @@ class _EnergyFormState extends State<_EnergyForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Ajouter une ${_electric ? 'recharge' : 'plein'}',
+              _electric ? 'Ajouter une recharge' : 'Ajouter un plein',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 16),

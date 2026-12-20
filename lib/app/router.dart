@@ -15,6 +15,7 @@ import '../features/history/presentation/history_screen.dart';
 import '../features/backup/presentation/backup_screen.dart';
 import '../features/vehicles/presentation/vehicle_form_screen.dart';
 import '../features/vehicles/presentation/vehicles_screen.dart';
+import '../features/vehicles/presentation/sketchfab_connect_screen.dart';
 
 final appRouter = GoRouter(
   initialLocation: '/',
@@ -33,6 +34,10 @@ final appRouter = GoRouter(
       builder: (context, state) => const TripFormScreen(),
     ),
     GoRoute(path: '/energy', redirect: (context, state) => '/trips'),
+    GoRoute(
+      path: '/settings/sketchfab',
+      builder: (context, state) => const SketchfabConnectScreen(),
+    ),
     GoRoute(
       path: '/trips/:id/edit',
       builder: (context, state) {

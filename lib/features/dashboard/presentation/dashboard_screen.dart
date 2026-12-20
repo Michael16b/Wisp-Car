@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_providers.dart';
@@ -12,6 +14,7 @@ import '../../../core/database/repositories.dart';
 import '../../energy/presentation/energy_providers.dart';
 import '../../trips/presentation/trips_providers.dart';
 import '../../vehicles/presentation/vehicles_providers.dart';
+import '../../vehicles/data/sketchfab_catalog.dart';
 
 const _mint = Color(0xFF52E0A7);
 const _aqua = Color(0xFF73DDF1);
@@ -34,7 +37,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     _carMotion = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
-    )..forward();
+    )..repeat(reverse: true);
     _loadCarViewPreference();
   }
 
@@ -102,6 +105,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     }
 
     final car = cars.first;
+    final platformSupportsViewer =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.macOS);
+    final sketchfab = show3dVehicle && platformSupportsViewer
+        ? ref
+              .watch(sketchfabModelProvider('${car.brand} ${car.model}'))
+              .valueOrNull
+        : null;
     final carCharges =
         (charges.valueOrNull ?? const <ChargingSession>[])
             .where((session) => session.vehicleId == car.id)
@@ -117,13 +130,26 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             .toList()
           ..sort((a, b) => b.sessionDate.compareTo(a.sessionDate));
     final lastFullFill = carFills.firstOrNull;
-    final fullElectricRangeKm = car.wltpRangeMeters != null
-        ? car.wltpRangeMeters! ~/ 1000
-        : (car.batteryUsableWh != null &&
-                  car.referenceConsumptionWhPerKm != null &&
-                  car.referenceConsumptionWhPerKm! > 0
-              ? car.batteryUsableWh! ~/ car.referenceConsumptionWhPerKm!
-              : null);
+    final healthPermille = (1000 - (car.batteryDegradationPermille ?? 0)).clamp(
+      0,
+      1000,
+    );
+    final wltpRangeKm = car.wltpRangeMeters == null
+        ? null
+        : ((car.wltpRangeMeters! * healthPermille / 1000000).round());
+    final batteryRangeKm =
+        car.batteryUsableWh == null ||
+            car.referenceConsumptionWhPerKm == null ||
+            car.referenceConsumptionWhPerKm! <= 0
+        ? null
+        : ((car.batteryUsableWh! * healthPermille / 1000) /
+                  car.referenceConsumptionWhPerKm!)
+              .round();
+    final fullElectricRangeKm = wltpRangeKm == null
+        ? batteryRangeKm
+        : batteryRangeKm == null
+        ? wltpRangeKm
+        : math.min(wltpRangeKm, batteryRangeKm);
     final batteryPermille = lastCharge?.batteryEndPermille;
     final electricRangeKm = fullElectricRangeKm == null
         ? null
@@ -231,6 +257,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                     vehicle: car,
                     motion: _carMotion,
                     show3d: show3dVehicle,
+                    sketchfabModel: sketchfab,
                     rangeKm: rangeKm,
                     batteryPercent: batteryPermille == null
                         ? null
@@ -405,6 +432,7 @@ class _VehicleShowcase extends StatelessWidget {
     required this.vehicle,
     required this.motion,
     required this.show3d,
+    required this.sketchfabModel,
     required this.rangeKm,
     required this.batteryPercent,
     required this.onTap,
@@ -412,6 +440,7 @@ class _VehicleShowcase extends StatelessWidget {
   final Vehicle vehicle;
   final Animation<double> motion;
   final bool show3d;
+  final SketchfabModel? sketchfabModel;
   final int? rangeKm;
   final int? batteryPercent;
   final VoidCallback onTap;
@@ -548,7 +577,9 @@ class _VehicleShowcase extends StatelessWidget {
                 bottom: 44,
                 child: SizedBox(
                   height: 126,
-                  child: show3d
+                  child: show3d && sketchfabModel != null
+                      ? _SketchfabEmbed(model: sketchfabModel!)
+                      : show3d
                       ? AnimatedBuilder(
                           animation: motion,
                           builder: (context, _) {
@@ -582,6 +613,39 @@ class _VehicleShowcase extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SketchfabEmbed extends StatefulWidget {
+  const _SketchfabEmbed({required this.model});
+  final SketchfabModel model;
+  @override
+  State<_SketchfabEmbed> createState() => _SketchfabEmbedState();
+}
+
+class _SketchfabEmbedState extends State<_SketchfabEmbed> {
+  late final WebViewController _controller;
+  @override
+  void initState() {
+    super.initState();
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(const Color(0x00000000))
+      ..loadRequest(widget.model.embedUri);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SketchfabEmbed oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.model.uid != widget.model.uid) {
+      _controller.loadRequest(widget.model.embedUri);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(14),
+    child: WebViewWidget(controller: _controller),
+  );
 }
 
 class _StatCard extends StatelessWidget {

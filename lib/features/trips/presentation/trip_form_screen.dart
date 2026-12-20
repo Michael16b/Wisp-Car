@@ -285,6 +285,9 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
   @override
   Widget build(BuildContext context) {
     final vehicles = ref.watch(activeVehiclesProvider);
+    final selectedVehicle = vehicles.valueOrNull
+        ?.where((vehicle) => vehicle.id == _vehicleId)
+        .firstOrNull;
 
     return Scaffold(
       appBar: AppBar(
@@ -381,10 +384,76 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
+              onChanged: (_) => setState(() {}),
               validator: (value) => _parseDouble(value ?? '') <= 0
                   ? 'Distance positive obligatoire'
                   : null,
             ),
+            if (selectedVehicle?.energyType == 'electric' &&
+                selectedVehicle?.referenceConsumptionWhPerKm != null &&
+                selectedVehicle!.referenceConsumptionWhPerKm! > 0) ...[
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Builder(
+                    builder: (context) {
+                      final km = _parseDouble(_distance.text);
+                      final whPerKm =
+                          selectedVehicle.referenceConsumptionWhPerKm!;
+                      final estimatedKwh = km * whPerKm / 1000;
+                      final effectiveWltpKm =
+                          (selectedVehicle.wltpRangeMeters ?? 0) /
+                          1000 *
+                          (1000 -
+                              (selectedVehicle.batteryDegradationPermille ??
+                                  0)) /
+                          1000;
+                      final availableKwh =
+                          (selectedVehicle.batteryUsableWh ?? 0) /
+                          1000 *
+                          (1000 -
+                              (selectedVehicle.batteryDegradationPermille ??
+                                  0)) /
+                          1000;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.bolt_rounded),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Estimation de consommation',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '${estimatedKwh.toStringAsFixed(1)} kWh pour ${km.toStringAsFixed(1)} km · $whPerKm Wh/km',
+                          ),
+                          if (effectiveWltpKm > 0)
+                            Text(
+                              'Autonomie WLTP corrigée de la dégradation : ${effectiveWltpKm.round()} km',
+                            ),
+                          if (km > 0 &&
+                              availableKwh > 0 &&
+                              estimatedKwh > availableKwh)
+                            const Padding(
+                              padding: EdgeInsets.only(top: 8),
+                              child: Text(
+                                'Cette distance dépasse l’énergie estimée disponible dans la batterie.',
+                                style: TextStyle(color: Colors.orange),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             TextFormField(
               controller: _rate,

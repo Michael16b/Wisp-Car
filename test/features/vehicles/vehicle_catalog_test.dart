@@ -1,0 +1,25 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:wisp_car/features/vehicles/data/vehicle_catalog.dart';
+
+void main() {
+  test(
+    'maps an EV variant to WLTP, usable battery and estimated consumption',
+    () {
+      final vehicle = VehicleModel.fromEvDbJson({
+        'brand': 'Renault',
+        'model': 'Megane E-Tech',
+        'variant_name': 'EV60 220 ch',
+        'model_year': 2024,
+        'battery_usable_kwh': 60.0,
+        'range_wltp_km': 450,
+      });
+      expect(vehicle.make, 'Renault');
+      expect(vehicle.model, 'Megane E-Tech');
+      expect(vehicle.variant, 'EV60 220 ch');
+      expect(vehicle.year, 2024);
+      expect(vehicle.wltpRangeKm, 450);
+      expect(vehicle.batteryUsableKwh, 60);
+      expect(vehicle.consumptionWhPerKm, 133);
+    },
+  );
+}

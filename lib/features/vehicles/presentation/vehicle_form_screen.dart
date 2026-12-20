@@ -596,6 +596,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                           refresh(() => loading = true);
                           final found = await VehicleCatalog.search(
                             makeController.text,
+                            energyType: _energyType,
                           );
                           if (dialogContext.mounted) {
                             refresh(() {
@@ -610,7 +611,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                 const SizedBox(height: 8),
                 if (results.isEmpty && !loading)
                   const Text(
-                    'Saisissez une marque puis lancez la recherche. Le catalogue est fourni par vPIC / NHTSA.',
+                    'Catalogue EV européen pour les variantes, WLTP et batterie. Crédit données : EVDB, CC BY-SA 4.0. Autres motorisations : vPIC / NHTSA.',
                   ),
                 if (results.isNotEmpty)
                   SizedBox(
@@ -620,8 +621,19 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                       itemBuilder: (_, i) => ListTile(
                         dense: true,
                         leading: _BrandLogo(brand: results[i].make),
-                        title: Text(results[i].model),
-                        subtitle: Text(results[i].make),
+                        title: Text(
+                          results[i].displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          [
+                            results[i].make,
+                            if (results[i].year != null) '${results[i].year}',
+                            if (results[i].wltpRangeKm != null)
+                              'WLTP ${results[i].wltpRangeKm} km',
+                          ].join(' · '),
+                        ),
                         onTap: () => Navigator.pop(dialogContext, results[i]),
                       ),
                     ),
@@ -641,7 +653,20 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     makeController.dispose();
     if (picked != null) {
       _brand.text = picked.make;
-      _model.text = picked.model;
+      _model.text = picked.displayName;
+      if (picked.year != null) _year.text = '${picked.year}';
+      if (picked.wltpRangeKm != null) _wltpRange.text = '${picked.wltpRangeKm}';
+      if (picked.batteryUsableKwh != null) {
+        _batteryUsable.text = picked.batteryUsableKwh!.toStringAsFixed(1);
+        _batteryCapacity.text = picked.batteryUsableKwh!.toStringAsFixed(1);
+      }
+      if (picked.consumptionWhPerKm != null) {
+        _consumption.text = (picked.consumptionWhPerKm! / 10).toStringAsFixed(
+          1,
+        );
+      }
+      if (picked.wltpRangeKm != null) _energyType = 'electric';
+      setState(() {});
       if (_name.text.trim().isEmpty) {
         _name.text = '${picked.make} ${picked.model}';
       }
@@ -692,7 +717,7 @@ class _BrandLogo extends StatelessWidget {
           ? Text(brand.isEmpty ? '?' : brand.characters.first.toUpperCase())
           : ClipOval(
               child: Image.network(
-                'https://logo.clearbit.com/$domain',
+                'https://www.google.com/s2/favicons?domain_url=https%3A%2F%2F$domain&sz=128',
                 width: 28,
                 height: 28,
                 fit: BoxFit.contain,
