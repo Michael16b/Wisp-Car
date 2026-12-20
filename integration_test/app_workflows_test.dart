@@ -394,10 +394,10 @@ Future<void> _scrollSettingsTileIntoTapArea(
   final tile = find.text(title);
   final scrollable = find.byType(Scrollable).first;
   await tester.scrollUntilVisible(tile, 240, scrollable: scrollable);
-  final position = Scrollable.of(tester.element(tile)).position;
-  final nextOffset = (position.pixels + 120)
-      .clamp(position.minScrollExtent, position.maxScrollExtent)
-      .toDouble();
-  position.jumpTo(nextOffset);
+  await tester.timedDrag(
+    scrollable,
+    const Offset(0, -80),
+    const Duration(milliseconds: 800),
+  );
   await tester.pump();
 }
