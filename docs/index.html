@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wisp Car — Téléchargements</title>
+  <meta name="description" content="Wisp Car, gestion des IK, dépenses automobiles, énergie, fidélité et rentabilité.">
+  <style>
+    :root { --bg:#0B1220; --surface:#151F30; --line:#273449; --green:#36D399; --cyan:#55C8E8; --text:#F5F7FA; --muted:#A7B2C4; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:Manrope,Inter,Arial,sans-serif; }
+    .shell { max-width:1180px; margin:auto; padding:24px; }
+    nav { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); padding-bottom:16px; }
+    .brand { display:flex; align-items:center; gap:12px; font-weight:800; }
+    .brand img { width:44px; height:44px; }
+    .actions { display:flex; gap:8px; flex-wrap:wrap; }
+    a.button { color:var(--text); text-decoration:none; border:1px solid var(--line); border-radius:8px; padding:10px 14px; background:var(--surface); }
+    a.primary { background:var(--green); color:#07160F; border-color:var(--green); font-weight:800; }
+    .hero { display:grid; grid-template-columns:1fr 1fr; gap:24px; align-items:center; min-height:420px; }
+    h1 { font-size:52px; margin:0 0 16px; line-height:1.02; }
+    h1 span { color:var(--green); }
+    .lead { color:var(--muted); font-size:18px; line-height:1.7; }
+    .phone { min-height:380px; border-radius:8px; overflow:hidden; border:1px solid var(--line); background:var(--surface); }
+    .phone img { width:100%; height:100%; object-fit:cover; display:block; }
+    .downloads { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:32px 0; }
+    .card { border:1px solid var(--line); background:var(--surface); border-radius:8px; padding:16px; }
+    .card h3 { margin:8px 0; }
+    .card p { color:var(--muted); min-height:44px; }
+    .screens { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+    .screens img { width:100%; border:1px solid var(--line); border-radius:8px; background:var(--surface); }
+    footer { margin-top:48px; border-top:1px solid var(--line); padding:24px 0 48px; color:var(--muted); }
+    @media (max-width:900px) { .hero { grid-template-columns:1fr; } .downloads,.screens { grid-template-columns:repeat(2,1fr); } h1 { font-size:40px; } }
+    @media (max-width:540px) { .downloads,.screens { grid-template-columns:1fr; } nav { align-items:flex-start; gap:12px; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <nav>
+      <div class="brand"><img src="assets/wisp-car-icon.svg" alt="Wisp Car">Wisp Car</div>
+      <div class="actions">
+        <a class="button" href="https://github.com/Michael16b/Wisp-Car/actions/workflows/build.yml">CD builds</a>
+        <a class="button primary" href="https://github.com/Michael16b/Wisp-Car/releases">Télécharger</a>
+      </div>
+    </nav>
+
+    <section class="hero">
+      <div>
+        <h1>Votre voiture.<br><span>Vos vrais coûts.</span></h1>
+        <p class="lead">Indemnités kilométriques, consommations, cagnottes fidélité et rentabilité dans une application mobile professionnelle, hors ligne et locale.</p>
+        <div class="actions"><a class="button primary" href="https://github.com/Michael16b/Wisp-Car/actions/workflows/build.yml">Voir les builds</a><a class="button" href="https://github.com/Michael16b/Wisp-Car">Code source</a></div>
+      </div>
+      <div class="phone"><img src="assets/screenshots/dashboard-mobile.png" alt="Dashboard Wisp Car"></div>
+    </section>
+
+    <section>
+      <h2>Téléchargements</h2>
+      <div class="downloads">
+        <article class="card"><h3>Android</h3><p>APK release signé ou non selon le workflow.</p><a class="button" href="https://github.com/Michael16b/Wisp-Car/actions/workflows/build.yml">Actions</a></article>
+        <article class="card"><h3>Windows</h3><p>Archive Release native Windows x64.</p><a class="button" href="https://github.com/Michael16b/Wisp-Car/actions/workflows/build.yml">Actions</a></article>
+        <article class="card"><h3>macOS</h3><p>Application native macOS .app archivée.</p><a class="button" href="https://github.com/Michael16b/Wisp-Car/actions/workflows/build.yml">Actions</a></article>
+        <article class="card"><h3>Linux</h3><p>Bundle portable compressé en tar.gz.</p><a class="button" href="https://github.com/Michael16b/Wisp-Car/actions/workflows/build.yml">Actions</a></article>
+      </div>
+    </section>
+
+    <section>
+      <h2>L’application</h2>
+      <div class="screens">
+        <img src="assets/screenshots/dashboard-mobile.png" alt="Accueil">
+        <img src="assets/screenshots/trips-mobile.png" alt="Trajets">
+        <img src="assets/screenshots/energy-mobile.png" alt="Énergie">
+        <img src="assets/screenshots/statistics-mobile.png" alt="Statistiques">
+      </div>
+    </section>
+
+    <footer>Wisp Car — données locales, aucune dépendance obligatoire au compte utilisateur.</footer>
+  </main>
+</body>
+</html>
