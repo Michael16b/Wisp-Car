@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/database/app_database.dart';
+import '../data/loyalty_logo_search.dart';
 import 'loyalty_providers.dart';
 
 class LoyaltyCardsScreen extends ConsumerWidget {
@@ -222,6 +223,10 @@ class LoyaltyCardsScreen extends ConsumerWidget {
       text: preset == 'Autre magasin' ? '' : preset,
     );
     final conversion = TextEditingController(text: '100');
+    final logoUrl = TextEditingController();
+    var logoResults = <LoyaltyLogoResult>[];
+    var searchingLogos = false;
+    String? logoSearchMessage;
     var currency = 'points';
     var color = store.$2;
     await showDialog<void>(
@@ -238,7 +243,142 @@ class LoyaltyCardsScreen extends ConsumerWidget {
                   decoration: const InputDecoration(
                     labelText: 'Nom du magasin',
                   ),
+                  onChanged: (_) => setState(() {
+                    logoResults = [];
+                    logoSearchMessage = null;
+                  }),
                 ),
+                const SizedBox(height: 14),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Logo de l’enseigne · facultatif',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: logoUrl,
+                  keyboardType: TextInputType.url,
+                  decoration: InputDecoration(
+                    labelText: 'URL du logo (personnalisable)',
+                    hintText: 'https://…',
+                    prefixIcon: const Icon(Icons.image_outlined),
+                    suffixIcon: logoUrl.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Retirer le logo',
+                            onPressed: () => setState(() {
+                              logoUrl.clear();
+                              logoResults = [];
+                            }),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                    helperText:
+                        'Recherchez un logo ou collez votre propre adresse d’image.',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: searchingLogos
+                      ? null
+                      : () async {
+                          final company = name.text.trim();
+                          if (company.isEmpty) {
+                            setState(() {
+                              logoSearchMessage =
+                                  'Saisissez d’abord le nom de l’enseigne.';
+                              logoResults = [];
+                            });
+                            return;
+                          }
+                          setState(() {
+                            searchingLogos = true;
+                            logoSearchMessage = null;
+                            logoResults = [];
+                          });
+                          final matches = await LoyaltyLogoSearch.search(
+                            company,
+                          );
+                          if (!dialogContext.mounted) return;
+                          setState(() {
+                            searchingLogos = false;
+                            logoResults = matches;
+                            logoSearchMessage = matches.isEmpty
+                                ? 'Aucun logo trouvé. Vous pouvez coller une URL ou continuer sans logo.'
+                                : null;
+                          });
+                        },
+                  icon: searchingLogos
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.travel_explore_rounded),
+                  label: Text(
+                    searchingLogos
+                        ? 'Recherche en cours…'
+                        : 'Rechercher le logo sur Internet',
+                  ),
+                ),
+                if (logoSearchMessage != null) ...[
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      logoSearchMessage!,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+                if (logoResults.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 210),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: logoResults.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final result = logoResults[index];
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Container(
+                            width: 42,
+                            height: 42,
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Image.network(
+                              result.imageUrl,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const Icon(
+                                Icons.image_not_supported_outlined,
+                                size: 20,
+                              ),
+                            ),
+                          ),
+                          title: Text(
+                            result.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: const Text('Wikimedia Commons'),
+                          onTap: () => setState(() {
+                            logoUrl.text = result.imageUrl;
+                            logoResults = [];
+                          }),
+                        );
+                      },
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 SegmentedButton<String>(
                   segments: const [
@@ -325,7 +465,11 @@ class LoyaltyCardsScreen extends ConsumerWidget {
                               : 1000000,
                         ),
                         rulesJson: Value(
-                          jsonEncode({'color': color.toARGB32()}),
+                          jsonEncode({
+                            'color': color.toARGB32(),
+                            if (logoUrl.text.trim().isNotEmpty)
+                              'logoUrl': logoUrl.text.trim(),
+                          }),
                         ),
                         effectiveFrom: DateTime.now(),
                       ),
@@ -340,6 +484,7 @@ class LoyaltyCardsScreen extends ConsumerWidget {
     );
     name.dispose();
     conversion.dispose();
+    logoUrl.dispose();
   }
 
   static Future<void> _addTransaction(
@@ -461,11 +606,14 @@ class _LoyaltyCard extends StatelessWidget {
             .clamp(0, 1 << 60) /
         1000000;
     int color = store.$2.toARGB32();
+    String? logoUrl;
     try {
-      color =
-          (jsonDecode(program.rulesJson) as Map<String, dynamic>)['color']
-              as int? ??
-          color;
+      final rules = jsonDecode(program.rulesJson) as Map<String, dynamic>;
+      color = rules['color'] as int? ?? color;
+      final savedLogo = rules['logoUrl'];
+      if (savedLogo is String && savedLogo.startsWith('https://')) {
+        logoUrl = savedLogo;
+      }
     } catch (_) {}
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -486,7 +634,17 @@ class _LoyaltyCard extends StatelessWidget {
               CircleAvatar(
                 backgroundColor: Colors.white.withValues(alpha: .18),
                 foregroundColor: Colors.white,
-                child: Icon(store.$3),
+                child: logoUrl == null
+                    ? Icon(store.$3)
+                    : ClipOval(
+                        child: Image.network(
+                          logoUrl,
+                          width: 40,
+                          height: 40,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => Icon(store.$3),
+                        ),
+                      ),
               ),
               const SizedBox(width: 11),
               Expanded(
