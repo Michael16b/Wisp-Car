@@ -10,12 +10,17 @@ import '../features/energy/presentation/energy_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/statistics/presentation/statistics_screen.dart';
 import '../features/trips/presentation/trips_screen.dart';
+import '../features/profitability/presentation/profitability_screen.dart';
 import '../features/vehicles/presentation/vehicle_form_screen.dart';
 import '../features/vehicles/presentation/vehicles_screen.dart';
 
 final appRouter = GoRouter(
   initialLocation: '/',
   routes: [
+    GoRoute(
+      path: '/profitability',
+      builder: (context, state) => const ProfitabilityScreen(),
+    ),
     GoRoute(
       path: '/trips/new',
       builder: (context, state) => const TripFormScreen(),

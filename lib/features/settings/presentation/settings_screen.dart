@@ -23,6 +23,12 @@ class SettingsScreen extends StatelessWidget {
             onTap: () => context.push('/vehicles'),
           ),
           ListTile(
+            leading: const Icon(Icons.savings_outlined),
+            title: const Text('Fidélité & rentabilité'),
+            subtitle: const Text('Cagnottes, dépenses et indicateurs'),
+            onTap: () => context.push('/profitability'),
+          ),
+          ListTile(
             leading: Icon(Icons.calculate_outlined),
             title: Text('Barèmes IK'),
             subtitle: Text('Fiscal, entreprise ou manuel'),

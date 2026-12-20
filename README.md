@@ -45,6 +45,9 @@ flutter test
 - Phase 1 terminée : projet Android/iOS, dépendances, thèmes clair/sombre, navigation à cinq entrées et documentation initiale.
 - Phase 2 terminée : schéma Drift version 1 avec les tables métier principales, repositories véhicules/settings et persistance SQLite testée.
 - Phase 3 terminée : création, modification, archivage, restauration et suppression des véhicules électriques, thermiques et hybrides, avec persistance locale.
+- Phase 4 terminée : moteur IK, snapshots historiques et gestion locale des déplacements.
+- Phase 5 terminée : opérateurs, stations, tarification, recharges, carburants et moteurs énergétiques.
+- Phase 6 terminée : registre de fidélité, dépenses véhicule et trois indicateurs de rentabilité.
 - Phase 4 terminée : moteur IK testé, barèmes manuels, snapshots historiques et gestion locale des déplacements.
 - Phase 5 terminée : stations locales, recharges, pleins, tarifs configurables manuellement et calculs énergie/carburant testés.
 - Les données du tableau de bord restent locales et vides jusqu'à ce que l'utilisateur configure ses véhicules et opérations.
