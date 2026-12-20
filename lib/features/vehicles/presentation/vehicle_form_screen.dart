@@ -40,6 +40,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
   late final TextEditingController _tankCapacity;
   late String _energyType;
   bool _show3d = true;
+  int _setupStep = 0;
   bool _saving = false;
 
   @override
@@ -249,170 +250,238 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              Text(
-                'Affichage de la voiture',
-                style: Theme.of(context).textTheme.titleMedium,
+            ],
+            if (!isEditing) ...[
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Étape ${_setupStep + 1} sur 3',
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      LinearProgressIndicator(value: (_setupStep + 1) / 3),
+                      const SizedBox(height: 8),
+                      Text(
+                        [
+                          'Choisir le modèle',
+                          'Vérifier les données',
+                          'Choisir l’affichage',
+                        ][_setupStep],
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(height: 8),
-              SegmentedButton<bool>(
+              const SizedBox(height: 12),
+            ],
+            if (isEditing || _setupStep == 0) ...[
+              SegmentedButton<String>(
                 segments: const [
                   ButtonSegment(
-                    value: false,
-                    icon: Icon(Icons.image_outlined),
-                    label: Text('2D'),
+                    value: 'electric',
+                    label: Text('Électrique'),
+                    icon: Icon(Icons.bolt),
                   ),
                   ButtonSegment(
-                    value: true,
-                    icon: Icon(Icons.view_in_ar_outlined),
-                    label: Text('3D animée'),
+                    value: 'thermal',
+                    label: Text('Thermique'),
+                    icon: Icon(Icons.local_gas_station),
+                  ),
+                  ButtonSegment(
+                    value: 'hybrid',
+                    label: Text('Hybride'),
+                    icon: Icon(Icons.energy_savings_leaf),
                   ),
                 ],
-                selected: {_show3d},
+                selected: {_energyType},
                 onSelectionChanged: (values) =>
-                    setState(() => _show3d = values.first),
+                    setState(() => _energyType = values.first),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _brand,
+                readOnly: !widget.experimentalManual && !isEditing,
+                decoration: const InputDecoration(labelText: 'Marque'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _chooseCatalogModel,
+                icon: const Icon(Icons.travel_explore),
+                label: const Text('Rechercher un modèle dans le catalogue'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _model,
+                readOnly: !widget.experimentalManual && !isEditing,
+                decoration: const InputDecoration(labelText: 'Modèle'),
+              ),
             ],
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(
-                  value: 'electric',
-                  label: Text('Électrique'),
-                  icon: Icon(Icons.bolt),
-                ),
-                ButtonSegment(
-                  value: 'thermal',
-                  label: Text('Thermique'),
-                  icon: Icon(Icons.local_gas_station),
-                ),
-                ButtonSegment(
-                  value: 'hybrid',
-                  label: Text('Hybride'),
-                  icon: Icon(Icons.energy_savings_leaf),
-                ),
-              ],
-              selected: {_energyType},
-              onSelectionChanged: (values) =>
-                  setState(() => _energyType = values.first),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _brand,
-              readOnly: !widget.experimentalManual && !isEditing,
-              decoration: const InputDecoration(labelText: 'Marque'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _chooseCatalogModel,
-              icon: const Icon(Icons.travel_explore),
-              label: const Text('Rechercher un modèle dans le catalogue'),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _model,
-              readOnly: !widget.experimentalManual && !isEditing,
-              decoration: const InputDecoration(labelText: 'Modèle'),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _year,
-              decoration: const InputDecoration(labelText: 'Année'),
-              keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _registration,
-              decoration: const InputDecoration(
-                labelText: 'Immatriculation (facultatif)',
-                helperText:
-                    'La recherche par plaque requiert un fournisseur SIV habilité. La plaque sera conservée pour votre suivi.',
+            if (isEditing || _setupStep == 1) ...[
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _year,
+                decoration: const InputDecoration(labelText: 'Année'),
+                keyboardType: TextInputType.number,
               ),
-              textCapitalization: TextCapitalization.characters,
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _mileage,
-              decoration: const InputDecoration(
-                labelText: 'Kilométrage actuel (km)',
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _registration,
+                decoration: const InputDecoration(
+                  labelText: 'Immatriculation (facultatif)',
+                  helperText:
+                      'La recherche par plaque requiert un fournisseur SIV habilité. La plaque sera conservée pour votre suivi.',
+                ),
+                textCapitalization: TextCapitalization.characters,
               ),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _mileage,
+                decoration: const InputDecoration(
+                  labelText: 'Kilométrage actuel (km)',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Card(
-              child: ExpansionTile(
-                leading: const Icon(Icons.tune_rounded),
-                title: const Text('Détails techniques'),
-                subtitle: const Text('Facultatif · modifiables plus tard'),
-                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                children: [
-                  TextFormField(
-                    controller: _fiscalPower,
-                    decoration: const InputDecoration(
-                      labelText: 'Puissance fiscale',
-                    ),
-                    keyboardType: TextInputType.number,
-                  ),
-                  if (_energyType == 'electric') ...[
-                    const SizedBox(height: 12),
+              const SizedBox(height: 4),
+              Card(
+                child: ExpansionTile(
+                  leading: const Icon(Icons.tune_rounded),
+                  title: const Text('Détails techniques'),
+                  subtitle: const Text('Facultatif · modifiables plus tard'),
+                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  children: [
                     TextFormField(
-                      controller: _batteryCapacity,
+                      controller: _fiscalPower,
                       decoration: const InputDecoration(
-                        labelText: 'Capacité batterie nominale (kWh)',
-                      ),
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _batteryUsable,
-                      decoration: const InputDecoration(
-                        labelText: 'Capacité utile (kWh)',
-                      ),
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _wltpRange,
-                      decoration: const InputDecoration(
-                        labelText: 'Autonomie WLTP (km)',
+                        labelText: 'Puissance fiscale',
                       ),
                       keyboardType: TextInputType.number,
                     ),
-                  ] else ...[
+                    if (_energyType == 'electric') ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _batteryCapacity,
+                        decoration: const InputDecoration(
+                          labelText: 'Capacité batterie nominale (kWh)',
+                        ),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _batteryUsable,
+                        decoration: const InputDecoration(
+                          labelText: 'Capacité utile (kWh)',
+                        ),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _wltpRange,
+                        decoration: const InputDecoration(
+                          labelText: 'Autonomie WLTP (km)',
+                        ),
+                        keyboardType: TextInputType.number,
+                      ),
+                    ] else ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _tankCapacity,
+                        decoration: const InputDecoration(
+                          labelText: 'Capacité du réservoir (litres)',
+                        ),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     TextFormField(
-                      controller: _tankCapacity,
-                      decoration: const InputDecoration(
-                        labelText: 'Capacité du réservoir (litres)',
+                      controller: _consumption,
+                      decoration: InputDecoration(
+                        labelText: _energyType == 'electric'
+                            ? 'Consommation moyenne (kWh/100 km)'
+                            : 'Consommation moyenne (l/100 km)',
                       ),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
                     ),
                   ],
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _consumption,
-                    decoration: InputDecoration(
-                      labelText: _energyType == 'electric'
-                          ? 'Consommation moyenne (kWh/100 km)'
-                          : 'Consommation moyenne (l/100 km)',
-                    ),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
+            if (!isEditing && _setupStep == 2) ...[
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Affichage de la voiture',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Vous pourrez modifier ce choix dans les réglages.',
+                      ),
+                      const SizedBox(height: 12),
+                      SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(
+                            value: false,
+                            icon: Icon(Icons.image_outlined),
+                            label: Text('2D'),
+                          ),
+                          ButtonSegment(
+                            value: true,
+                            icon: Icon(Icons.view_in_ar_outlined),
+                            label: Text('Animée'),
+                          ),
+                        ],
+                        selected: {_show3d},
+                        onSelectionChanged: (values) =>
+                            setState(() => _show3d = values.first),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Icon(
+                            _show3d
+                                ? Icons.directions_car_filled_rounded
+                                : Icons.directions_car_outlined,
+                            size: 44,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              '${_brand.text} ${_model.text}'.trim().isEmpty
+                                  ? 'Aperçu de votre voiture'
+                                  : '${_brand.text} ${_model.text}'.trim(),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 24),
             FilledButton.icon(
-              onPressed: _saving ? null : _save,
+              onPressed: _saving
+                  ? null
+                  : (!isEditing && _setupStep < 2 ? _nextSetupStep : _save),
               icon: _saving
                   ? const SizedBox(
                       width: 18,
@@ -420,12 +489,38 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.check),
-              label: Text(isEditing ? 'Enregistrer' : 'Créer le véhicule'),
+              label: Text(
+                isEditing
+                    ? 'Enregistrer'
+                    : _setupStep == 2
+                    ? 'Créer le véhicule'
+                    : 'Continuer',
+              ),
             ),
+            if (!isEditing && _setupStep > 0)
+              TextButton.icon(
+                onPressed: () => setState(() => _setupStep--),
+                icon: const Icon(Icons.arrow_back),
+                label: const Text('Étape précédente'),
+              ),
           ],
         ),
       ),
     );
+  }
+
+  void _nextSetupStep() {
+    if (_setupStep == 0 &&
+        !widget.experimentalManual &&
+        _model.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Choisissez d’abord un modèle dans le catalogue.'),
+        ),
+      );
+      return;
+    }
+    setState(() => _setupStep++);
   }
 
   Future<void> _chooseCatalogModel() async {
