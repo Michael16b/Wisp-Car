@@ -10,7 +10,7 @@ class WispCarApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const _WispCarThemeConsumer();
+    return ProviderScope(child: const _WispCarThemeConsumer());
   }
 }
 

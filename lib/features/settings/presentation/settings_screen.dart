@@ -1,13 +1,12 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'dart:convert';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/theme_provider.dart';
 import '../../../core/database/database_providers.dart';
 import '../../../core/database/repositories.dart';
-import '../../vehicles/presentation/vehicles_providers.dart';
+import '../../../features/vehicles/presentation/vehicles_providers.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -17,97 +16,70 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  String themeMode = 'Système';
+  bool compactValues = false;
+  bool showEstimatedValues = true;
+  bool notifications = true;
   bool experimentalVehicles = false;
-  bool _loaded = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_loaded) {
-      _loaded = true;
-      _loadSettings();
-    }
+  void initState() {
+    super.initState();
+    _loadExperimental();
   }
 
-  Future<void> _loadSettings() async {
-    final repository = SettingsRepository(ref.read(appDatabaseProvider));
-    final values = await Future.wait([
-      repository.getJson('experimental_manual_vehicles'),
-      repository.getJson('theme_mode'),
-    ]);
-    if (!mounted) return;
-    try {
-      final manual = values[0] == null
-          ? false
-          : (jsonDecode(values[0]!) as Map<String, dynamic>)['enabled'] == true;
-      final theme = values[1] == null
-          ? ThemeMode.dark
-          : ThemeMode.values.firstWhere(
-              (mode) =>
-                  mode.name ==
-                  (jsonDecode(values[1]!) as Map<String, dynamic>)['mode'],
-              orElse: () => ThemeMode.dark,
-            );
-      setState(() => experimentalVehicles = manual);
-      ref.read(themeModeProvider.notifier).state = theme;
-    } catch (_) {
-      // Invalid settings are ignored; defaults remain usable.
-    }
-  }
-
-  Future<void> _setTheme(String value) async {
-    final mode = switch (value) {
-      'Clair' => ThemeMode.light,
-      'Sombre' => ThemeMode.dark,
-      _ => ThemeMode.system,
-    };
-    ref.read(themeModeProvider.notifier).state = mode;
-    await SettingsRepository(
+  Future<void> _loadExperimental() async {
+    final json = await SettingsRepository(
       ref.read(appDatabaseProvider),
-    ).setJson('theme_mode', jsonEncode({'mode': mode.name}));
+    ).getJson('experimental_manual_vehicles');
+    if (!mounted || json == null) return;
+    try {
+      setState(
+        () => experimentalVehicles =
+            (jsonDecode(json) as Map<String, dynamic>)['enabled'] == true,
+      );
+    } catch (_) {}
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = ref.watch(themeModeProvider);
-    final selectedTheme = switch (theme) {
-      ThemeMode.light => 'Clair',
-      ThemeMode.dark => 'Sombre',
-      ThemeMode.system => 'Système',
-    };
     return Scaffold(
       appBar: AppBar(title: const Text('Réglages')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: const EdgeInsets.all(16),
         children: [
           _SettingsSection(
-            title: 'Personnalisation',
+            title: 'Apparence',
             children: [
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Thème',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 12),
+                    const Text('Thème'),
+                    const SizedBox(height: 10),
                     SegmentedButton<String>(
                       segments: const [
                         ButtonSegment(value: 'Système', label: Text('Système')),
                         ButtonSegment(value: 'Clair', label: Text('Clair')),
                         ButtonSegment(value: 'Sombre', label: Text('Sombre')),
                       ],
-                      selected: {selectedTheme},
-                      onSelectionChanged: (values) => _setTheme(values.first),
+                      selected: {themeMode},
+                      onSelectionChanged: (values) {
+                        final mode = values.first;
+                        setState(() => themeMode = mode);
+                        ref
+                            .read(themeModeProvider.notifier)
+                            .state = mode == 'Sombre'
+                            ? ThemeMode.dark
+                            : mode == 'Clair'
+                            ? ThemeMode.light
+                            : ThemeMode.system;
+                      },
                     ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Votre voiture',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
+                    const Text('Affichage de la voiture'),
+                    const SizedBox(height: 8),
                     SegmentedButton<bool>(
                       segments: const [
                         ButtonSegment(
@@ -134,71 +106,78 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         );
                       },
                     ),
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: compactValues,
+                      title: const Text('Valeurs compactes'),
+                      subtitle: const Text('Affichage court des montants'),
+                      onChanged: (value) =>
+                          setState(() => compactValues = value),
+                    ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           _SettingsSection(
-            title: 'Véhicules & modèles',
+            title: 'Calculs & affichage',
             children: [
-              _ActionTile(
-                icon: Icons.directions_car_outlined,
-                title: 'Mes véhicules',
-                subtitle: 'Ajouter, modifier ou archiver un véhicule',
-                onTap: () => context.push('/vehicles'),
+              SwitchListTile(
+                value: showEstimatedValues,
+                title: const Text('Afficher les estimations'),
+                subtitle: const Text(
+                  'Distinguer le facturé, l’estimé et l’économie nette',
+                ),
+                onChanged: (value) =>
+                    setState(() => showEstimatedValues = value),
               ),
               const Divider(height: 1),
-              _ActionTile(
-                icon: Icons.view_in_ar_outlined,
-                title: 'Compte Sketchfab',
-                subtitle: 'Connecter un compte pour les modèles 3D',
+              const ListTile(
+                leading: Icon(Icons.euro_outlined),
+                title: Text('Devise'),
+                subtitle: Text('EUR • €'),
+                trailing: Icon(Icons.chevron_right),
+              ),
+              const ListTile(
+                leading: Icon(Icons.straighten_outlined),
+                title: Text('Unités'),
+                subtitle: Text('Kilomètres • litres • kWh'),
+                trailing: Icon(Icons.chevron_right),
+              ),
+              const ListTile(
+                leading: Icon(Icons.calculate_outlined),
+                title: Text('Arrondis financiers'),
+                subtitle: Text('Centimes • demi-centime supérieur'),
+                trailing: Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _SettingsSection(
+            title: 'Modèles 3D',
+            children: [
+              ListTile(
+                leading: const Icon(Icons.view_in_ar_outlined),
+                title: const Text('Compte Sketchfab'),
+                subtitle: const Text(
+                  'Connexion OAuth dans l’application pour accéder à votre compte.',
+                ),
+                trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.push('/settings/sketchfab'),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           _SettingsSection(
-            title: 'Données & calculs',
-            children: [
-              const ListTile(
-                leading: Icon(Icons.euro_outlined),
-                title: Text('Devise et unités'),
-                subtitle: Text('Euro · kilomètres · litres · kWh'),
-              ),
-              const Divider(height: 1),
-              _ActionTile(
-                icon: Icons.route_outlined,
-                title: 'Barème kilométrique',
-                subtitle: 'Configurer le taux lors de la saisie d’un trajet',
-                onTap: () => context.push('/trips/new'),
-              ),
-              const Divider(height: 1),
-              _ActionTile(
-                icon: Icons.savings_outlined,
-                title: 'Fidélité & rentabilité',
-                subtitle: 'Cagnottes, dépenses et indicateurs',
-                onTap: () => context.push('/profitability'),
-              ),
-              const Divider(height: 1),
-              _ActionTile(
-                icon: Icons.backup_outlined,
-                title: 'Sauvegarde',
-                subtitle: 'Exporter, importer ou restaurer vos données',
-                onTap: () => context.push('/backup'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _SettingsSection(
-            title: 'Fonctions expérimentales',
+            title: 'Expérimental',
             children: [
               SwitchListTile(
                 value: experimentalVehicles,
-                title: const Text('Créer un véhicule manuellement'),
+                title: const Text('Configuration manuelle des véhicules'),
                 subtitle: const Text(
-                  'Débloque la saisie technique sans catalogue',
+                  'Autorise la création d’un véhicule sans sélection du catalogue.',
                 ),
                 onChanged: (value) async {
                   setState(() => experimentalVehicles = value);
@@ -212,25 +191,64 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               if (experimentalVehicles) ...[
                 const Divider(height: 1),
-                _ActionTile(
-                  icon: Icons.science_outlined,
-                  title: 'Configurer un véhicule',
-                  subtitle: 'Saisie manuelle des caractéristiques',
+                ListTile(
+                  leading: const Icon(Icons.science_outlined),
+                  title: const Text('Créer un véhicule manuellement'),
+                  subtitle: const Text(
+                    'Saisie des caractéristiques techniques',
+                  ),
                   onTap: () => context.push('/vehicles/new?mode=manual'),
                 ),
               ],
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           _SettingsSection(
-            title: 'Confidentialité',
-            children: const [
+            title: 'Données locales',
+            children: [
               ListTile(
+                leading: const Icon(Icons.directions_car_outlined),
+                title: const Text('Véhicules'),
+                subtitle: const Text('Ajouter, modifier ou archiver'),
+                onTap: () => context.push('/vehicles'),
+              ),
+              const Divider(height: 1),
+              const ListTile(
+                leading: Icon(Icons.rule_outlined),
+                title: Text('Barèmes IK'),
+                subtitle: Text('Fiscal, entreprise ou manuel'),
+                trailing: Icon(Icons.chevron_right),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.savings_outlined),
+                title: const Text('Fidélité & rentabilité'),
+                subtitle: const Text('Cagnottes, dépenses et indicateurs'),
+                onTap: () => context.push('/profitability'),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.backup_outlined),
+                title: const Text('Sauvegarde'),
+                subtitle: const Text('Export, import et restauration'),
+                onTap: () => context.push('/backup'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _SettingsSection(
+            title: 'Notifications & confidentialité',
+            children: [
+              SwitchListTile(
+                value: notifications,
+                title: const Text('Rappels'),
+                subtitle: const Text('Relevés, échéances et validations'),
+                onChanged: (value) => setState(() => notifications = value),
+              ),
+              const ListTile(
                 leading: Icon(Icons.lock_outline),
-                title: Text('Données stockées sur cet appareil'),
-                subtitle: Text(
-                  'Wisp Car ne synchronise pas vos données personnelles.',
-                ),
+                title: Text('Données personnelles'),
+                subtitle: Text('Stockées uniquement sur cet appareil'),
               ),
             ],
           ),
@@ -244,41 +262,17 @@ class _SettingsSection extends StatelessWidget {
   const _SettingsSection({required this.title, required this.children});
   final String title;
   final List<Widget> children;
-
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Padding(
-        padding: const EdgeInsets.only(left: 4, bottom: 8),
-        child: Text(
-          title.toUpperCase(),
-          style: Theme.of(context).textTheme.labelLarge,
+  Widget build(BuildContext context) => Card(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
         ),
-      ),
-      Card(child: Column(children: children)),
-    ],
-  );
-}
-
-class _ActionTile extends StatelessWidget {
-  const _ActionTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    leading: Icon(icon),
-    title: Text(title),
-    subtitle: Text(subtitle),
-    trailing: const Icon(Icons.chevron_right),
-    onTap: onTap,
+        ...children,
+      ],
+    ),
   );
 }

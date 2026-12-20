@@ -20,91 +20,6 @@ class TripFormScreen extends ConsumerStatefulWidget {
   ConsumerState<TripFormScreen> createState() => _TripFormScreenState();
 }
 
-class _FormIntro extends StatelessWidget {
-  const _FormIntro();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        colors: [
-          Theme.of(context).colorScheme.primary.withValues(alpha: .14),
-          Theme.of(context).colorScheme.surface,
-        ],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
-      borderRadius: BorderRadius.circular(24),
-      border: Border.all(
-        color: Theme.of(context).colorScheme.primary.withValues(alpha: .22),
-      ),
-    ),
-    child: Row(
-      children: [
-        Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.primary.withValues(alpha: .12),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Icon(
-            Icons.route_rounded,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'CARNET DE DÉPLACEMENT',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  letterSpacing: 1.1,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Déclarer un trajet',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Distance, véhicule et indemnités réunis.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _FormHeading extends StatelessWidget {
-  const _FormHeading(this.title, this.subtitle);
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        title,
-        style: Theme.of(
-          context,
-        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 3),
-      Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
-    ],
-  );
-}
-
 class _TripFormScreenState extends ConsumerState<TripFormScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _departure;
@@ -383,15 +298,8 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          padding: const EdgeInsets.all(16),
           children: [
-            const _FormIntro(),
-            const SizedBox(height: 20),
-            const _FormHeading(
-              'Informations du trajet',
-              'Date, véhicule et motif',
-            ),
-            const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: () async {
                 final date = await showDatePicker(
@@ -440,12 +348,6 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
               onSelectionChanged: (values) =>
                   setState(() => _tripType = values.first),
             ),
-            const SizedBox(height: 22),
-            const _FormHeading(
-              'Itinéraire',
-              'Recherchez les lieux ou indiquez la distance',
-            ),
-            const SizedBox(height: 10),
             const SizedBox(height: 12),
             TextFormField(
               controller: _departure,
@@ -458,12 +360,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 22),
-            const _FormHeading(
-              'Indemnités',
-              'Montant calculé et remboursement reçu',
-            ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             TextFormField(
               controller: _destination,
               decoration: InputDecoration(
