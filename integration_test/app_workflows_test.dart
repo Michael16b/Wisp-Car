@@ -375,6 +375,7 @@ void main() {
     expect(find.text('Renault Megane E-Tech'), findsAtLeastNWidgets(1));
     await tester.tap(find.byTooltip('Actions véhicule').last);
     await tester.pump(const Duration(milliseconds: 200));
+    await tester.ensureVisible(find.text('Archiver le véhicule'));
     await tester.tap(find.text('Archiver le véhicule'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(
@@ -384,6 +385,7 @@ void main() {
     );
     await tester.tap(find.byTooltip('Actions véhicule').last);
     await tester.pump(const Duration(milliseconds: 200));
+    await tester.ensureVisible(find.text('Restaurer du garage'));
     await tester.tap(find.text('Restaurer du garage'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(
