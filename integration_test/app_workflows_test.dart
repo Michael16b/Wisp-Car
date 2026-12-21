@@ -220,7 +220,15 @@ void main() {
 
     // A saved trip can be edited from the activity list, and its mileage
     // allowance is recalculated from the updated distance.
-    await tester.ensureVisible(find.text('Déplacement'));
+    final activityList = find.byType(ListView).last;
+    final activityScrollable = find
+        .descendant(of: activityList, matching: find.byType(Scrollable))
+        .first;
+    final activityPosition = tester
+        .state<ScrollableState>(activityScrollable)
+        .position;
+    activityPosition.jumpTo(activityPosition.maxScrollExtent);
+    await tester.pump();
     await tester.tap(find.byType(PopupMenuButton<String>).last);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('Modifier').last);
