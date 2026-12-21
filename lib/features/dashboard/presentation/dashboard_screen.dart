@@ -204,12 +204,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
           (item) =>
               !item.sessionDate.isBefore(monthStart) &&
               item.sessionDate.isBefore(monthEnd),
-        );
-    final monthFuels = (fuels.valueOrNull ?? const <FuelSession>[]).where(
-      (item) =>
-          !item.sessionDate.isBefore(monthStart) &&
-          item.sessionDate.isBefore(monthEnd),
-    );
+        )
+        .toList();
+    final monthFuels = (fuels.valueOrNull ?? const <FuelSession>[])
+        .where(
+          (item) =>
+              !item.sessionDate.isBefore(monthStart) &&
+              item.sessionDate.isBefore(monthEnd),
+        )
+        .toList();
     final distanceMeters = monthTrips.fold<int>(
       0,
       (sum, trip) => sum + trip.distanceMeters,
@@ -304,6 +307,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                       final wide = constraints.maxWidth > 600;
                       final tiles = [
                         _StatCard(
+                          key: const ValueKey('monthly-kilometers'),
                           label: 'KILOMÈTRES',
                           value: units
                               .fromKm(distanceMeters / 1000)
@@ -311,27 +315,130 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                           suffix: units.distance,
                           icon: Icons.route_rounded,
                           color: _aqua,
+                          onTap: () => _showMonthlyDetailSheet(
+                            context,
+                            title: 'Kilomètres parcourus',
+                            total:
+                                '${units.fromKm(distanceMeters / 1000).toStringAsFixed(1)} ${units.distance}',
+                            details: monthTrips
+                                .map(
+                                  (trip) => _MonthlyDetail(
+                                    date: trip.tripDate,
+                                    title: _monthlyRouteTitle(trip),
+                                    subtitle:
+                                        '${_carName(cars, trip.vehicleId)} · ${trip.tripType == 'professional' ? 'Professionnel' : 'Personnel'}',
+                                    value:
+                                        '${units.fromKm(trip.distanceMeters / 1000).toStringAsFixed(1)} ${units.distance}',
+                                    icon: Icons.route_rounded,
+                                  ),
+                                )
+                                .toList(),
+                          ),
                         ),
                         _StatCard(
+                          key: const ValueKey('monthly-allowances'),
                           label: 'INDEMNITÉS',
                           value: euros.format(calculatedCents / 100),
                           suffix: '',
                           icon: Icons.account_balance_wallet_outlined,
                           color: _mint,
+                          onTap: () => _showMonthlyDetailSheet(
+                            context,
+                            title: 'Indemnités calculées',
+                            total: euros.format(calculatedCents / 100),
+                            details: monthTrips
+                                .where((trip) => trip.mileageAmountCents != 0)
+                                .map(
+                                  (trip) => _MonthlyDetail(
+                                    date: trip.tripDate,
+                                    title: _monthlyRouteTitle(trip),
+                                    subtitle:
+                                        '${_carName(cars, trip.vehicleId)} · ${units.fromKm(trip.distanceMeters / 1000).toStringAsFixed(1)} ${units.distance}',
+                                    value: euros.format(
+                                      trip.mileageAmountCents / 100,
+                                    ),
+                                    icon: Icons.account_balance_wallet_outlined,
+                                  ),
+                                )
+                                .toList(),
+                          ),
                         ),
                         _StatCard(
+                          key: const ValueKey('monthly-reimbursed'),
                           label: 'REMBOURSÉ',
                           value: euros.format(reimbursedCents / 100),
                           suffix: '',
                           icon: Icons.task_alt_rounded,
                           color: const Color(0xFFFFC56E),
+                          onTap: () => _showMonthlyDetailSheet(
+                            context,
+                            title: 'Remboursements reçus',
+                            total: euros.format(reimbursedCents / 100),
+                            details: monthTrips
+                                .where(
+                                  (trip) => trip.reimbursedAmountCents != 0,
+                                )
+                                .map(
+                                  (trip) => _MonthlyDetail(
+                                    date: trip.tripDate,
+                                    title: _monthlyRouteTitle(trip),
+                                    subtitle:
+                                        '${_carName(cars, trip.vehicleId)} · ${units.fromKm(trip.distanceMeters / 1000).toStringAsFixed(1)} ${units.distance}',
+                                    value: euros.format(
+                                      trip.reimbursedAmountCents / 100,
+                                    ),
+                                    icon: Icons.task_alt_rounded,
+                                  ),
+                                )
+                                .toList(),
+                          ),
                         ),
                         _StatCard(
+                          key: const ValueKey('monthly-energy'),
                           label: 'ÉNERGIE',
                           value: euros.format(energyCents / 100),
                           suffix: '',
                           icon: Icons.bolt_rounded,
                           color: const Color(0xFFB9A4FF),
+                          onTap: () => _showMonthlyDetailSheet(
+                            context,
+                            title: 'Dépenses d’énergie',
+                            total: euros.format(energyCents / 100),
+                            details: [
+                              ...monthCharges.map((charge) {
+                                final amount =
+                                    charge.amountPaidCents ??
+                                    charge.estimatedAmountCents ??
+                                    0;
+                                final kwh = charge.energyWh == null
+                                    ? null
+                                    : units.fromKwh(charge.energyWh! / 1000);
+                                return _MonthlyDetail(
+                                  date: charge.sessionDate,
+                                  title: kwh == null
+                                      ? 'Recharge'
+                                      : 'Recharge · ${kwh.toStringAsFixed(1)} ${units.energy}',
+                                  subtitle:
+                                      '${_carName(cars, charge.vehicleId)} · payé ${euros.format(amount / 100)}${charge.loyaltyValueCents > 0 ? ' · cagnotte ${euros.format(charge.loyaltyValueCents / 100)}' : ''}',
+                                  value: euros.format(amount / 100),
+                                  icon: Icons.bolt_rounded,
+                                );
+                              }),
+                              ...monthFuels.map(
+                                (fuel) => _MonthlyDetail(
+                                  date: fuel.sessionDate,
+                                  title:
+                                      'Plein · ${units.fromLitres(fuel.quantityMl / 1000).toStringAsFixed(1)} ${units.volume}',
+                                  subtitle:
+                                      '${_carName(cars, fuel.vehicleId)} · ${fuel.fuelType}',
+                                  value: euros.format(
+                                    fuel.totalPaidCents / 100,
+                                  ),
+                                  icon: Icons.local_gas_station_rounded,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ];
                       return GridView.count(
@@ -421,6 +528,119 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       ),
     );
   }
+}
+
+String _carName(List<Vehicle> cars, String vehicleId) =>
+    cars.where((car) => car.id == vehicleId).firstOrNull?.name ?? 'Véhicule';
+
+String _monthlyRouteTitle(Trip trip) {
+  final places = [
+    trip.departure,
+    trip.destination,
+  ].whereType<String>().where((place) => place.trim().isNotEmpty).toList();
+  return places.isEmpty ? 'Trajet sans adresse' : places.join(' → ');
+}
+
+void _showMonthlyDetailSheet(
+  BuildContext context, {
+  required String title,
+  required String total,
+  required List<_MonthlyDetail> details,
+}) {
+  details.sort((a, b) => b.date.compareTo(a.date));
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (context) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: .72,
+      minChildSize: .4,
+      maxChildSize: .95,
+      builder: (context, scrollController) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 2, 20, 14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Text(
+                  total,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: details.isEmpty
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text('Aucune opération enregistrée ce mois-ci.'),
+                    ),
+                  )
+                : ListView.separated(
+                    controller: scrollController,
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                    itemCount: details.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final detail = details[index];
+                      return Card(
+                        child: ListTile(
+                          leading: CircleAvatar(
+                            child: Icon(detail.icon, size: 19),
+                          ),
+                          title: Text(
+                            detail.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            '${DateFormat('d MMM yyyy', 'fr_FR').format(detail.date)} · ${detail.subtitle}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: Text(
+                            detail.value,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _MonthlyDetail {
+  const _MonthlyDetail({
+    required this.date,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.icon,
+  });
+
+  final DateTime date;
+  final String title;
+  final String subtitle;
+  final String value;
+  final IconData icon;
 }
 
 class _TopLine extends StatelessWidget {
@@ -693,65 +913,75 @@ class _SketchfabEmbedState extends State<_SketchfabEmbed> {
 
 class _StatCard extends StatelessWidget {
   const _StatCard({
+    super.key,
     required this.label,
     required this.value,
     required this.suffix,
     required this.icon,
     required this.color,
+    required this.onTap,
   });
   final String label, value, suffix;
   final IconData icon;
   final Color color;
+  final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+  Widget build(BuildContext context) => Material(
+    color: Colors.transparent,
+    child: InkWell(
+      onTap: onTap,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(
-        color: Theme.of(context).dividerColor.withValues(alpha: .4),
-      ),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: Theme.of(context).dividerColor.withValues(alpha: .4),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: color, size: 17),
+            Row(
+              children: [
+                Icon(icon, color: color, size: 17),
+                const Spacer(),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: color.withValues(alpha: .8),
+                  size: 17,
+                ),
+              ],
+            ),
             const Spacer(),
-            Container(
-              width: 5,
-              height: 5,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontSize: 23,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -.6,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 9,
+                fontWeight: FontWeight.w800,
+                letterSpacing: .9,
+              ),
             ),
           ],
         ),
-        const Spacer(),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            value,
-            style: TextStyle(
-              fontSize: 23,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -.6,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-        ),
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            fontSize: 9,
-            fontWeight: FontWeight.w800,
-            letterSpacing: .9,
-          ),
-        ),
-      ],
+      ),
     ),
   );
 }
