@@ -26,6 +26,16 @@ const _stationConnectorTypes = [
   'NACS / Tesla',
 ];
 
+const _defaultLoyaltyCardNames = [
+  'TotalEnergies',
+  'Carrefour',
+  'E.Leclerc',
+  'Auchan',
+  'Intermarché',
+  'Shell',
+  'Super U',
+];
+
 class EnergyScreen extends ConsumerWidget {
   const EnergyScreen({super.key});
 
@@ -508,6 +518,10 @@ class _EnergyFormState extends State<_EnergyForm> {
       ? units.toKwh(_number(_quantity.text))
       : units.toLitres(_number(_quantity.text));
 
+  List<LoyaltyProgram> get _loyaltyPrograms =>
+      widget.ref.watch(loyaltyProgramsProvider).valueOrNull ??
+      const <LoyaltyProgram>[];
+
   _StationRules _rules(Station? station) => _StationRules.read(station?.notes);
 
   Future<void> _selectStation(Station station) async {
@@ -581,9 +595,11 @@ class _EnergyFormState extends State<_EnergyForm> {
     final sessions =
         widget.ref.read(chargingSessionsProvider).valueOrNull ??
         const <ChargingSession>[];
-    final programs =
-        widget.ref.read(loyaltyProgramsProvider).valueOrNull ??
-        const <LoyaltyProgram>[];
+    final programs = await widget.ref
+        .read(loyaltyRepositoryProvider)
+        .watchPrograms()
+        .first;
+    if (!mounted) return;
     final recentIds = <String>[];
     for (final session in sessions) {
       final id = session.stationId;
@@ -1358,8 +1374,11 @@ class _EnergyFormState extends State<_EnergyForm> {
     return created;
   }
 
-  Future<String?> _createLoyaltyProgram(BuildContext context) async {
-    final name = TextEditingController();
+  Future<String?> _createLoyaltyProgram(
+    BuildContext context, {
+    String? presetName,
+  }) async {
+    final name = TextEditingController(text: presetName ?? '');
     String? createdId;
     await showDialog<void>(
       context: context,
@@ -1432,9 +1451,7 @@ class _EnergyFormState extends State<_EnergyForm> {
         : (_electric && effectiveStationPrice > 0
               ? (qty * effectiveStationPrice * 100).round()
               : 0);
-    final loyaltyValue = _stationId == null
-        ? _number(_loyalty.text)
-        : !_applyLoyalty
+    final loyaltyValue = !_applyLoyalty
         ? 0.0
         : _loyaltyWasEdited
         ? _number(_loyalty.text)
@@ -1615,6 +1632,87 @@ class _EnergyFormState extends State<_EnergyForm> {
               ),
               const SizedBox(height: 12),
             ],
+            const SizedBox(height: 16),
+            if (_electric) ...[
+              DropdownButtonFormField<String?>(
+                key: ValueKey('charge-loyalty-card-$_loyaltyProgramId'),
+                initialValue:
+                    _loyaltyProgramId != null &&
+                        !_loyaltyPrograms.any(
+                          (program) => program.id == _loyaltyProgramId,
+                        )
+                    ? null
+                    : _loyaltyProgramId,
+                decoration: const InputDecoration(
+                  labelText: 'Carte de fidélité',
+                ),
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('Aucune carte'),
+                  ),
+                  ..._loyaltyPrograms.map(
+                    (program) => DropdownMenuItem<String?>(
+                      value: program.id,
+                      child: Text(program.name),
+                    ),
+                  ),
+                  ..._defaultLoyaltyCardNames
+                      .where(
+                        (name) => !_loyaltyPrograms.any(
+                          (program) =>
+                              program.name.toLowerCase() == name.toLowerCase(),
+                        ),
+                      )
+                      .map(
+                        (name) => DropdownMenuItem<String?>(
+                          value: '__create_store__$name',
+                          child: Text('＋ Ajouter $name'),
+                        ),
+                      ),
+                  const DropdownMenuItem<String?>(
+                    value: '__create_loyalty__',
+                    child: Text('＋ Ajouter une autre carte…'),
+                  ),
+                ],
+                onChanged: (value) async {
+                  if (value == '__create_loyalty__' ||
+                      value?.startsWith('__create_store__') == true) {
+                    final presetName = value == '__create_loyalty__'
+                        ? null
+                        : value!.substring('__create_store__'.length);
+                    final createdId = await _createLoyaltyProgram(
+                      context,
+                      presetName: presetName,
+                    );
+                    if (createdId == null || !mounted) return;
+                    final created = await widget.ref
+                        .read(loyaltyRepositoryProvider)
+                        .watchPrograms()
+                        .first;
+                    if (!mounted ||
+                        !created.any((program) => program.id == createdId)) {
+                      return;
+                    }
+                    setState(() {
+                      _loyaltyProgramId = createdId;
+                      _applyLoyalty = true;
+                      _loyaltyWasEdited = false;
+                    });
+                    _refreshAutomaticLoyalty();
+                    return;
+                  }
+                  setState(() {
+                    _loyaltyProgramId = value;
+                    _applyLoyalty = value != null;
+                    _loyaltyWasEdited = false;
+                    if (value == null) _loyalty.clear();
+                  });
+                  if (value != null) _refreshAutomaticLoyalty();
+                },
+              ),
+              const SizedBox(height: 12),
+            ],
             _ChargeMotion(
               electric: _electric,
               energyKwh: _electric
@@ -1650,7 +1748,6 @@ class _EnergyFormState extends State<_EnergyForm> {
                       ?.name ??
                   'Borne de recharge',
             ),
-            const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               initialValue: _vehicle,
               decoration: const InputDecoration(labelText: 'Véhicule'),
@@ -1740,13 +1837,17 @@ class _EnergyFormState extends State<_EnergyForm> {
                 _loyaltyWasEdited = true;
               }),
             ),
-            if (_electric && _stationId != null) ...[
+            if (_electric && _loyaltyProgramId != null) ...[
               CheckboxListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Ajouter la cagnotte de cette borne'),
+                title: Text(
+                  _stationId == null
+                      ? 'Enregistrer la cagnotte sur cette carte'
+                      : 'Ajouter la cagnotte de cette borne',
+                ),
                 subtitle: Text(
-                  _loyaltyProgramId == null
-                      ? 'Aucune carte fidélité configurée pour cette borne.'
+                  _stationId == null
+                      ? 'Saisissez la valeur créditée pour enregistrer le mouvement sur cette carte.'
                       : _applyLoyalty
                       ? 'Le barème de fidélité sera calculé automatiquement.'
                       : 'Cette recharge ne rapporte pas de cagnotte.',
