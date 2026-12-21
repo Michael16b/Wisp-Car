@@ -131,7 +131,7 @@ void main() {
     await _scrollTileIntoTapArea(tester, 'LOA, loyer et kilométrage');
     await tester.tap(find.text('LOA, loyer et kilométrage'));
     await tester.pump(const Duration(milliseconds: 250));
-    await tester.ensureVisible(find.text('Véhicule en LOA / LLD'));
+    await _scrollTileIntoTapArea(tester, 'Véhicule en LOA / LLD');
     await tester.tap(find.byType(Switch).last);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.ensureVisible(
