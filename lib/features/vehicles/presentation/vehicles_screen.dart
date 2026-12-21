@@ -14,6 +14,7 @@ import '../../../core/preferences/tracking_units.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../energy/presentation/energy_providers.dart';
 import '../../trips/presentation/trips_providers.dart';
+import 'vehicle_brand_logo.dart';
 import 'vehicles_providers.dart';
 
 class VehiclesScreen extends ConsumerStatefulWidget {
@@ -431,26 +432,34 @@ class _DesignVehicleCard extends ConsumerWidget {
                     left: 18,
                     top: 16,
                     right: 56,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        Text(
-                          title.isEmpty ? vehicle.name : title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 21,
-                            color: Colors.white,
+                        VehicleBrandLogo(brand: _brandName(vehicle), size: 42),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title.isEmpty ? vehicle.name : title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 21,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              Text(
+                                '${vehicle.year ?? 'Modèle'} · ${vehicle.energyType == 'electric'
+                                    ? 'Électrique'
+                                    : vehicle.energyType == 'hybrid'
+                                    ? 'Hybride'
+                                    : 'Thermique'}',
+                                style: const TextStyle(color: Colors.white70),
+                              ),
+                            ],
                           ),
-                        ),
-                        Text(
-                          '${vehicle.year ?? 'Modèle'} · ${vehicle.energyType == 'electric'
-                              ? 'Électrique'
-                              : vehicle.energyType == 'hybrid'
-                              ? 'Hybride'
-                              : 'Thermique'}',
-                          style: const TextStyle(color: Colors.white70),
                         ),
                       ],
                     ),
@@ -954,13 +963,7 @@ class _CompactVehicleCard extends ConsumerWidget {
     margin: const EdgeInsets.only(bottom: 8),
     child: ListTile(
       onTap: onEdit,
-      leading: CircleAvatar(
-        child: Icon(
-          vehicle.energyType == 'electric'
-              ? Icons.bolt_rounded
-              : Icons.directions_car_filled_rounded,
-        ),
-      ),
+      leading: VehicleBrandLogo(brand: _brandName(vehicle), size: 44),
       title: Text(vehicle.name),
       subtitle: Text(
         '${vehicle.brand} ${vehicle.model}${vehicle.archived ? ' · Archivé' : ''}',
@@ -972,4 +975,11 @@ class _CompactVehicleCard extends ConsumerWidget {
       ),
     ),
   );
+}
+
+String _brandName(Vehicle vehicle) {
+  final brand = vehicle.brand.trim();
+  return brand.isNotEmpty
+      ? brand
+      : vehicle.name.trim().split(RegExp(r'\s+')).first;
 }

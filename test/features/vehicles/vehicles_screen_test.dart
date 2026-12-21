@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wisp_car/core/database/app_database.dart';
 import 'package:wisp_car/core/database/database_providers.dart';
+import 'package:wisp_car/features/vehicles/presentation/vehicle_brand_logo.dart';
 import 'package:wisp_car/core/database/repositories.dart';
 import 'package:wisp_car/features/vehicles/presentation/vehicles_providers.dart';
 import 'package:wisp_car/features/vehicles/presentation/vehicles_screen.dart';
@@ -44,6 +45,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
 
+    expect(find.byType(VehicleBrandLogo), findsOneWidget);
     expect(find.text('Citroën ë-C3'), findsWidgets);
     expect(find.text('Usage professionnel'), findsOneWidget);
     await tester.ensureVisible(find.text('Usage professionnel'));

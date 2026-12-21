@@ -9,6 +9,7 @@ import 'package:wisp_car/core/database/database_providers.dart';
 import 'package:wisp_car/core/database/energy_repositories.dart';
 import 'package:wisp_car/core/database/repositories.dart';
 import 'package:wisp_car/features/dashboard/presentation/dashboard_screen.dart';
+import 'package:wisp_car/features/vehicles/presentation/vehicle_brand_logo.dart';
 
 void main() {
   setUpAll(() async => initializeDateFormatting('fr_FR'));
@@ -65,6 +66,7 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 150));
+    expect(find.byType(VehicleBrandLogo), findsOneWidget);
     await tester.ensureVisible(
       find.byKey(const ValueKey('monthly-kilometers')),
     );

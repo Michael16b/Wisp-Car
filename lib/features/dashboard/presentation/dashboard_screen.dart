@@ -16,6 +16,7 @@ import '../../energy/presentation/energy_providers.dart';
 import '../../trips/presentation/trips_providers.dart';
 import '../../vehicles/presentation/vehicles_providers.dart';
 import '../../vehicles/data/sketchfab_catalog.dart';
+import '../../vehicles/presentation/vehicle_brand_logo.dart';
 
 const _mint = Color(0xFF52E0A7);
 const _aqua = Color(0xFF73DDF1);
@@ -775,26 +776,39 @@ class _VehicleShowcase extends StatelessWidget {
                 left: 20,
                 top: 20,
                 right: 116,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
                   children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -.4,
+                    VehicleBrandLogo(
+                      brand: vehicle.brand.trim().isNotEmpty
+                          ? vehicle.brand.trim()
+                          : vehicle.name.trim().split(RegExp(r'\s+')).first,
+                      size: 42,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -.4,
+                            ),
+                          ),
+                          if (vehicle.year != null)
+                            Text(
+                              '${vehicle.year}',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: .58),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                    if (vehicle.year != null)
-                      Text(
-                        '${vehicle.year}',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: .58),
-                        ),
-                      ),
                   ],
                 ),
               ),

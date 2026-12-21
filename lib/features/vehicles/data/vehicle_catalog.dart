@@ -10,6 +10,17 @@ class VehicleCatalog {
   static List<VehicleModel>? _electricVehicles;
   static List<String>? _makes;
   static Map<String, String>? _brandLogoFiles;
+  static Future<void>? _brandLogoLoad;
+
+  static Future<void> ensureBrandLogoIndex() async {
+    if (_brandLogoFiles != null) return;
+    final pending = _brandLogoLoad ??= _loadLogoBrands().then((_) {});
+    try {
+      await pending;
+    } catch (_) {
+      if (identical(_brandLogoLoad, pending)) _brandLogoLoad = null;
+    }
+  }
 
   static String? brandLogoUrl(String brand, {Map<String, String>? logoFiles}) {
     final normalized = normalize(brand);
