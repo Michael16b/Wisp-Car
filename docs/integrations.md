@@ -12,9 +12,13 @@ Pour autoriser aussi l’accès aux modèles du compte Sketchfab de l’utilisat
 
 1. Créer une application OAuth dans [Sketchfab Developers](https://sketchfab.com/developers/oauth).
 2. Enregistrer l’URL de retour autorisée dans la configuration OAuth.
-3. Ajouter les variables de dépôt `SKETCHFAB_CLIENT_ID` et `SKETCHFAB_REDIRECT_URI` dans **Settings → Secrets and variables → Actions → Variables**.
+3. Dans Wisp Car, ouvrir **Réglages → Services connectés** et renseigner le Client ID ainsi que l’URI de redirection.
 
-Le client ID n’est pas un secret. Le jeton d’accès obtenu après consentement reste stocké sur l’appareil. Sans ces deux variables, l’aperçu public reste disponible et l’écran de connexion indique que l’OAuth du build n’est pas configuré.
+Le client ID n’est pas un secret. Le jeton d’accès obtenu après consentement reste stocké sur l’appareil. Sans ces deux valeurs, l’aperçu public reste disponible et l’écran de connexion propose d’ouvrir les réglages.
+
+## Open Charge Map
+
+La clé Open Charge Map se renseigne dans **Réglages → Services connectés**. L’application la demande lorsqu’une recherche distante est lancée sans clé configurée.
 
 ## Immatriculations françaises
 

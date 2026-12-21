@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 20314)
-Total output lines: 1995
-
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
@@ -779,59 +776,29 @@ class _EnergyFormState extends State<_EnergyForm> {
 
   Future<String?> _openChargeMapKey(BuildContext context) async {
     final settings = SettingsRepository(widget.ref.read(appDatabaseProvider));
-    final saved = await settings.getJson('open_charge_map_api');
-    if (!context.mounted) return null;
-    if (saved != null) {
+    Future<String?> readKey() async {
+      final saved = await settings.getJson('open_charge_map_api');
+      if (saved == null) return null;
       try {
         final key =
             (jsonDecode(saved) as Map<String, dynamic>)['key'] as String?;
         if (key != null && key.trim().isNotEmpty) return key.trim();
       } catch (_) {}
+      return null;
     }
-    final controller = TextEditingController();
-    String? result;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Connecter Open Charge Map'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'La clé API est gratuite : créez-la dans My Profile → My Apps sur openchargemap.org. Les tarifs ne sont renseignés que pour certaines bornes.',
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              decoration: const InputDecoration(
-                labelText: 'Clé API personnelle',
-              ),
-            ),
-          ],
+
+    final existing = await readKey();
+    if (existing != null || !context.mounted) return existing;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Ajoutez votre clé Open Charge Map dans Réglages · Services connectés.',
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final key = controller.text.trim();
-              if (key.isEmpty) return;
-              await settings.setJson(
-                'open_charge_map_api',
-                jsonEncode({'key': key}),
-              );
-              result = key;
-              if (dialogContext.mounted) Navigator.pop(dialogContext);
-            },
-            child: const Text('Enregistrer'),
-          ),
-        ],
       ),
     );
-    controller.dispose();
-    return result;
+    await context.push<void>('/settings/apis');
+    if (!context.mounted) return null;
+    return readKey();
   }
 
   Future<Station> _importRemoteStation(OpenChargeMapStation remote) async {
@@ -971,7 +938,34 @@ class _EnergyFormState extends State<_EnergyForm> {
                           labelText: 'Nom / réseau de la borne',
                         ),
                       ),
-     …314 tokens truncated…   key: ValueKey('station-connector-$connector'),
+                      TextField(
+                        controller: address,
+                        decoration: const InputDecoration(
+                          labelText: 'Adresse (facultative)',
+                        ),
+                      ),
+                      if (_electric) ...[
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Types de prise',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                        const Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Sélectionnez les connecteurs disponibles.',
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 8,
+                          children: _stationConnectorTypes
+                              .map(
+                                (connector) => FilterChip(
+                                  key: ValueKey('station-connector-$connector'),
                                   label: Text(connector),
                                   selected: connectorTypes.contains(connector),
                                   onSelected: (selected) => setDialogState(() {
@@ -1467,17 +1461,6 @@ class _EnergyFormState extends State<_EnergyForm> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      if (selected?.stationType?.isNotEmpty == true)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 4, left: 12),
-                            child: Text(
-                              'Prises : ${selected!.stationType}',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                        ),
                       if (rules.profiles.isNotEmpty)
                         DropdownButtonFormField<int>(
                           key: ValueKey(

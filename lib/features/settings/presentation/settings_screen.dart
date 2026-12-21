@@ -141,6 +141,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SizedBox(height: 14),
           _SettingsSection(
+            title: 'Services connectés',
+            children: [
+              _ActionTile(
+                icon: Icons.key_outlined,
+                title: 'Clés API et connexions',
+                subtitle: 'Open Charge Map et configuration OAuth Sketchfab',
+                onTap: () => context.push('/settings/apis'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _SettingsSection(
             title: 'Véhicules & modèles',
             children: [
               _ActionTile(

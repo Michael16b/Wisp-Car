@@ -3,13 +3,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../../core/database/database_providers.dart';
 import '../../../core/database/repositories.dart';
-
-const _clientId = String.fromEnvironment('SKETCHFAB_CLIENT_ID');
-const _redirectUri = String.fromEnvironment('SKETCHFAB_REDIRECT_URI');
 
 class SketchfabConnectScreen extends ConsumerStatefulWidget {
   const SketchfabConnectScreen({super.key});
@@ -22,6 +20,8 @@ class _SketchfabConnectScreenState
     extends ConsumerState<SketchfabConnectScreen> {
   WebViewController? _controller;
   String? _state;
+  String _clientId = '';
+  String _redirectUri = '';
   bool _connected = false;
 
   @override
@@ -34,7 +34,20 @@ class _SketchfabConnectScreenState
     final saved = await SettingsRepository(
       ref.read(appDatabaseProvider),
     ).getJson('sketchfab_oauth');
+    final apiConfig = await SettingsRepository(
+      ref.read(appDatabaseProvider),
+    ).getJson('sketchfab_api_config');
     if (!mounted) return;
+    if (apiConfig != null) {
+      try {
+        final values = jsonDecode(apiConfig) as Map<String, dynamic>;
+        _clientId = values['clientId'] as String? ?? '';
+        _redirectUri = values['redirectUri'] as String? ?? '';
+      } catch (_) {
+        _clientId = '';
+        _redirectUri = '';
+      }
+    }
     if (saved != null) {
       try {
         _connected =
@@ -64,6 +77,11 @@ class _SketchfabConnectScreenState
       'state': _state!,
     });
     await controller.loadRequest(authorize);
+  }
+
+  Future<void> _openApiSettings() async {
+    await context.push<void>('/settings/apis');
+    if (mounted) await _configure();
   }
 
   NavigationDecision _interceptRedirect(NavigationRequest request) {
@@ -110,17 +128,23 @@ class _SketchfabConnectScreenState
             ),
           )
         : _clientId.isEmpty || _redirectUri.isEmpty
-        ? const Center(
+        ? Center(
             child: Padding(
-              padding: EdgeInsets.all(24),
+              padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.key_off_rounded, size: 48),
-                  SizedBox(height: 16),
+                  const Icon(Icons.key_off_rounded, size: 48),
+                  const SizedBox(height: 16),
                   Text(
-                    'La connexion OAuth Sketchfab nécessite SKETCHFAB_CLIENT_ID et SKETCHFAB_REDIRECT_URI dans la configuration de build.',
+                    'Ajoutez le Client ID et l’URI de redirection Sketchfab dans Réglages · Services connectés.',
                     textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: _openApiSettings,
+                    icon: const Icon(Icons.settings_outlined),
+                    label: const Text('Configurer Sketchfab'),
                   ),
                 ],
               ),
