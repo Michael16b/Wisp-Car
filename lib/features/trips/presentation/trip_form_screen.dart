@@ -44,7 +44,12 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
   bool _routing = false;
   bool _saving = false;
   bool _professionalUse = false;
+  Map<String, dynamic> _mileagePreferences = const {};
   TrackingUnits _units = const TrackingUnits();
+  Map<String, double> _consumptionProfile = const {};
+  String _roadType = 'road';
+  bool _addReturnTrip = false;
+  DateTime? _returnDate;
 
   @override
   void initState() {
@@ -66,6 +71,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
     _tripType = trip?.tripType ?? 'professional';
     _loadMileagePreferences();
     _loadUnits();
+    if (_vehicleId.isNotEmpty) _loadConsumptionProfile(_vehicleId);
   }
 
   Future<void> _loadMileagePreferences() async {
@@ -75,9 +81,8 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
     if (!mounted) return;
     if (json != null) {
       try {
-        _professionalUse =
-            (jsonDecode(json) as Map<String, dynamic>)['professionalUse'] ==
-            true;
+        _mileagePreferences = jsonDecode(json) as Map<String, dynamic>;
+        _professionalUse = _mileagePreferences['professionalUse'] == true;
       } catch (_) {}
     }
     if (!_professionalUse && widget.trip == null) _tripType = 'personal';
@@ -93,6 +98,21 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
           .toStringAsFixed(1);
     }
     setState(() {});
+  }
+
+  Future<void> _loadConsumptionProfile(String vehicleId) async {
+    final json = await SettingsRepository(
+      ref.read(appDatabaseProvider),
+    ).getJson('vehicle_consumption_$vehicleId');
+    if (!mounted || vehicleId != _vehicleId || json == null) return;
+    try {
+      final values = jsonDecode(json) as Map<String, dynamic>;
+      setState(() {
+        _consumptionProfile = values.map(
+          (key, value) => MapEntry(key, (value as num).toDouble()),
+        );
+      });
+    } catch (_) {}
   }
 
   @override
@@ -373,7 +393,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
     final reimbursedEuros = _parseDouble(_reimbursed.text);
     final settings = SettingsRepository(ref.read(appDatabaseProvider));
     final preferencesJson = await settings.getJson('mileage_preferences');
-    Map<String, dynamic> preferences = const {};
+    Map<String, dynamic> preferences = _mileagePreferences;
     if (preferencesJson != null) {
       try {
         preferences = jsonDecode(preferencesJson) as Map<String, dynamic>;
@@ -446,6 +466,27 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
       'professionalUse': professionalUse,
       'calculatedAt': DateTime.now().toIso8601String(),
     });
+    final returnYearToDateKm =
+        resetEachYear && (_returnDate ?? _date).year != _date.year
+        ? 0
+        : yearToDateKm + distanceKm.round();
+    final returnMileageCents = !professionalUse && _tripType == 'professional'
+        ? 0
+        : scale == 'company'
+        ? (distanceKm * companyRate * 100).round()
+        : scale == 'custom'
+        ? _customMileageAmountCents(
+            preferences['customTiers'] as List? ?? const [],
+            returnYearToDateKm,
+            distanceKm.round(),
+          )
+        : FrenchMileageScale.reimbursementCents(
+            yearToDateKm: returnYearToDateKm,
+            tripKm: distanceKm.round(),
+            fiscalPower: chosenVehicle?.fiscalPower ?? 5,
+            energyType: chosenVehicle?.energyType ?? 'thermal',
+            electricUpliftEnabled: electricUplift,
+          );
 
     final repository = ref.read(tripRepositoryProvider);
     if (widget.trip == null) {
@@ -488,6 +529,25 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
       );
     }
 
+    if (widget.trip == null &&
+        _addReturnTrip &&
+        _departure.text.trim().isNotEmpty &&
+        _destination.text.trim().isNotEmpty) {
+      await repository.insert(
+        TripsCompanion.insert(
+          id: 'trip-${DateTime.now().microsecondsSinceEpoch}-return',
+          vehicleId: _vehicleId,
+          tripDate: _returnDate ?? _date,
+          departure: Value(_destination.text.trim()),
+          destination: Value(_departure.text.trim()),
+          distanceMeters: distanceMeters,
+          tripType: Value(_tripType),
+          mileageAmountCents: Value(returnMileageCents),
+          scaleSnapshotJson: Value(snapshot),
+        ),
+      );
+    }
+
     if (mounted) context.pop();
   }
 
@@ -520,10 +580,66 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
     );
   }
 
+  String _roadTypeLabel(String roadType) => switch (roadType) {
+    'city' => 'ville',
+    'expressway' => 'voie express',
+    'highway' => 'autoroute',
+    _ => 'route',
+  };
+
+  String _tripAllowancePreview(Vehicle? vehicle, List<Trip> allTrips) {
+    final km = _units.toKm(_parseDouble(_distance.text));
+    if (_tripType != 'professional') {
+      return 'Aucune indemnité pour ce type de trajet.';
+    }
+    if (_parseDouble(_distance.text) <= 0) {
+      return 'Saisissez la distance pour calculer votre indemnité.';
+    }
+    final resetEachYear =
+        _mileagePreferences['resetEachFiscalYear'] as bool? ?? true;
+    final preferenceYear = (_mileagePreferences['previousAnnualKmYear'] as num?)
+        ?.toInt();
+    final previousManualKm =
+        resetEachYear && preferenceYear != null && preferenceYear != _date.year
+        ? 0
+        : (_mileagePreferences['previousAnnualKm'] as num?)?.toInt() ?? 0;
+    final previousRecordedKm = allTrips
+        .where(
+          (trip) =>
+              trip.id != widget.trip?.id &&
+              trip.tripType == 'professional' &&
+              trip.tripDate.year == _date.year &&
+              !trip.tripDate.isAfter(_date),
+        )
+        .fold<int>(0, (total, trip) => total + trip.distanceMeters ~/ 1000);
+    final yearToDateKm = previousManualKm + previousRecordedKm;
+    final scale = _mileagePreferences['scale'] as String? ?? 'fiscal';
+    final companyRate =
+        (_mileagePreferences['companyRateEuroPerKm'] as num?)?.toDouble() ?? .6;
+    final cents = scale == 'company'
+        ? (km * companyRate * 100).round()
+        : scale == 'custom'
+        ? _customMileageAmountCents(
+            _mileagePreferences['customTiers'] as List? ?? const [],
+            yearToDateKm,
+            km.round(),
+          )
+        : FrenchMileageScale.reimbursementCents(
+            yearToDateKm: yearToDateKm,
+            tripKm: km.round(),
+            fiscalPower: vehicle?.fiscalPower ?? 5,
+            energyType: vehicle?.energyType ?? 'thermal',
+            electricUpliftEnabled:
+                _mileagePreferences['electricUplift'] as bool? ?? true,
+          );
+    return 'Environ ${(cents / 100).toStringAsFixed(2)} € · $scale · cumul avant trajet : $yearToDateKm km.';
+  }
+
   @override
   Widget build(BuildContext context) {
     final vehicles = ref.watch(activeVehiclesProvider);
     final allVehicles = ref.watch(allVehiclesProvider);
+    final allTrips = ref.watch(tripsProvider).valueOrNull ?? const <Trip>[];
     final selectedVehicle = vehicles.valueOrNull
         ?.where((vehicle) => vehicle.id == _vehicleId)
         .firstOrNull;
@@ -601,8 +717,13 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
                         ),
                       )
                       .toList(),
-                  onChanged: (value) =>
-                      setState(() => _vehicleId = value ?? ''),
+                  onChanged: (value) {
+                    setState(() {
+                      _vehicleId = value ?? '';
+                      _consumptionProfile = const {};
+                    });
+                    if (value != null) _loadConsumptionProfile(value);
+                  },
                 );
               },
             ),
@@ -669,6 +790,24 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
                   ? 'Distance positive obligatoire'
                   : null,
             ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: const ValueKey('trip-road-type'),
+              initialValue: _roadType,
+              decoration: const InputDecoration(
+                labelText: 'Type de route pour la consommation',
+              ),
+              items: const [
+                DropdownMenuItem(value: 'city', child: Text('Ville')),
+                DropdownMenuItem(value: 'road', child: Text('Route')),
+                DropdownMenuItem(
+                  value: 'expressway',
+                  child: Text('Voie express'),
+                ),
+                DropdownMenuItem(value: 'highway', child: Text('Autoroute')),
+              ],
+              onChanged: (value) => setState(() => _roadType = value ?? 'road'),
+            ),
             if (selectedVehicle?.energyType == 'electric' &&
                 selectedVehicle?.referenceConsumptionWhPerKm != null &&
                 selectedVehicle!.referenceConsumptionWhPerKm! > 0) ...[
@@ -679,8 +818,10 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
                   child: Builder(
                     builder: (context) {
                       final km = _units.toKm(_parseDouble(_distance.text));
-                      final whPerKm =
-                          selectedVehicle.referenceConsumptionWhPerKm!;
+                      final profileKwhPer100Km = _consumptionProfile[_roadType];
+                      final whPerKm = profileKwhPer100Km == null
+                          ? selectedVehicle.referenceConsumptionWhPerKm!
+                          : (profileKwhPer100Km * 10).round();
                       final estimatedKwh = km * whPerKm / 1000;
                       final effectiveWltpKm =
                           (selectedVehicle.wltpRangeMeters ?? 0) /
@@ -711,7 +852,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            '${_units.fromKwh(estimatedKwh).toStringAsFixed(1)} ${_units.energy} pour ${_units.fromKm(km).toStringAsFixed(1)} ${_units.distance} · $whPerKm Wh/km',
+                            '${_units.fromKwh(estimatedKwh).toStringAsFixed(1)} ${_units.energy} pour ${_units.fromKm(km).toStringAsFixed(1)} ${_units.distance} · ${(whPerKm / 10).toStringAsFixed(1)} kWh/100 km (${_roadTypeLabel(_roadType)})',
                           ),
                           if (effectiveWltpKm > 0)
                             Text(
@@ -735,10 +876,52 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
               ),
             ],
             const SizedBox(height: 12),
+            SwitchListTile.adaptive(
+              key: const ValueKey('trip-add-return'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Ajouter aussi le trajet retour'),
+              subtitle: const Text(
+                'Crée un second trajet avec les lieux inversés.',
+              ),
+              value: _addReturnTrip,
+              onChanged: (value) => setState(() {
+                _addReturnTrip = value;
+                _returnDate ??= _date;
+              }),
+            ),
+            if (_addReturnTrip)
+              OutlinedButton.icon(
+                key: const ValueKey('trip-return-date'),
+                onPressed: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: _returnDate ?? _date,
+                    firstDate: _date,
+                    lastDate: DateTime(_date.year + 2),
+                    helpText: 'Date du trajet retour',
+                  );
+                  if (picked != null) setState(() => _returnDate = picked);
+                },
+                icon: const Icon(Icons.event_outlined),
+                label: Text(
+                  'Retour le ${(_returnDate ?? _date).day.toString().padLeft(2, '0')}/${(_returnDate ?? _date).month.toString().padLeft(2, '0')}/${(_returnDate ?? _date).year}',
+                ),
+              ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.payments_outlined),
+                title: const Text('Indemnité kilométrique estimée'),
+                subtitle: Text(
+                  _tripAllowancePreview(selectedVehicle, allTrips),
+                ),
+              ),
+            ),
             TextFormField(
               controller: _reimbursed,
               decoration: const InputDecoration(
-                labelText: 'IK réellement remboursées (€)',
+                labelText: 'Montant remboursé réellement (€) · facultatif',
+                helperText:
+                    'À renseigner une fois le remboursement reçu. Le gain prévisionnel est calculé automatiquement.',
               ),
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,

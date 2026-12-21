@@ -154,5 +154,8 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Citroën ë-C3'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
   });
 }

@@ -43,6 +43,10 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
   late final TextEditingController _batteryCapacity;
   late final TextEditingController _wltpRange;
   late final TextEditingController _consumption;
+  late final TextEditingController _cityConsumption;
+  late final TextEditingController _roadConsumption;
+  late final TextEditingController _expressConsumption;
+  late final TextEditingController _highwayConsumption;
   late final TextEditingController _tankCapacity;
   late final TextEditingController _brandSearch;
   late final TextEditingController _previousKm;
@@ -111,6 +115,10 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
           ? ''
           : (vehicle!.referenceConsumptionWhPerKm! / 10).toStringAsFixed(1),
     );
+    _cityConsumption = TextEditingController();
+    _roadConsumption = TextEditingController();
+    _expressConsumption = TextEditingController();
+    _highwayConsumption = TextEditingController();
     _tankCapacity = TextEditingController(
       text: vehicle?.tankCapacityMl == null
           ? ''
@@ -132,7 +140,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     _leasePenaltyRate = TextEditingController(
       text: vehicle?.leasePenaltyCentsPerKm == null
           ? ''
-          : (vehicle!.leasePenaltyCentsPerKm! / 100).toStringAsFixed(2),
+          : (vehicle!.leasePenaltyCentsPerKm! / 1000).toStringAsFixed(3),
     );
     _hasLease = vehicle?.hasLease ?? false;
     _leaseContractEndDate = vehicle?.leaseContractEndDate;
@@ -164,6 +172,10 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
       _batteryCapacity,
       _wltpRange,
       _consumption,
+      _cityConsumption,
+      _roadConsumption,
+      _expressConsumption,
+      _highwayConsumption,
       _tankCapacity,
       _brandSearch,
       _previousKm,
@@ -288,7 +300,15 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     if (picked.consumptionWhPerKm != null) {
       _consumption.text = (picked.consumptionWhPerKm! / 10).toStringAsFixed(1);
     }
-    setState(() {});
+    setState(() => _setupStep = 1);
+  }
+
+  void _backToBrands() {
+    setState(() {
+      _brand.clear();
+      _model.clear();
+      _brandModels = const [];
+    });
   }
 
   double _estimatedDegradation() {
@@ -320,15 +340,17 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
             width: 72,
             height: 48,
             child: image.valueOrNull == null
-                ? const ColoredBox(
-                    color: Color(0x16168F64),
-                    child: Icon(Icons.directions_car_filled_rounded),
+                ? ColoredBox(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHighest,
+                    child: Center(child: _BrandLogo(brand: model.make)),
                   )
                 : Image.network(
                     image.valueOrNull!,
-                    fit: BoxFit.cover,
+                    fit: BoxFit.contain,
                     errorBuilder: (_, _, _) =>
-                        const Icon(Icons.directions_car_filled_rounded),
+                        Center(child: _BrandLogo(brand: model.make)),
                   ),
           ),
         ),
@@ -385,6 +407,8 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     final repository = ref.read(vehicleRepositoryProvider);
     final mileageKm = double.tryParse(_mileage.text.trim().replaceComma()) ?? 0;
     final vehicle = widget.vehicle;
+    final savedVehicleId =
+        vehicle?.id ?? 'vehicle-${DateTime.now().microsecondsSinceEpoch}';
 
     final companion = VehiclesCompanion(
       name: Value(_displayName),
@@ -445,7 +469,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
       leasePenaltyCentsPerKm: Value(
         _hasLease && _leasePenaltyRate.text.trim().isNotEmpty
             ? ((double.tryParse(_leasePenaltyRate.text.replaceComma()) ?? 0) *
-                      100)
+                      1000)
                   .round()
             : null,
       ),
@@ -455,7 +479,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     if (vehicle == null) {
       await repository.insert(
         VehiclesCompanion.insert(
-          id: 'vehicle-${DateTime.now().microsecondsSinceEpoch}',
+          id: savedVehicleId,
           name: _displayName,
           brand: Value(_brand.text.trim()),
           model: Value(_model.text.trim()),
@@ -505,7 +529,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
             _hasLease && _leasePenaltyRate.text.trim().isNotEmpty
                 ? ((double.tryParse(_leasePenaltyRate.text.replaceComma()) ??
                               0) *
-                          100)
+                          1000)
                       .round()
                 : null,
           ),
@@ -513,6 +537,23 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
       );
     } else {
       await repository.updateById(vehicle.id, companion);
+    }
+
+    if (_energyType == 'electric') {
+      final average = double.tryParse(_consumption.text.replaceComma()) ?? 0;
+      final profiles = <String, double>{
+        'city':
+            double.tryParse(_cityConsumption.text.replaceComma()) ?? average,
+        'road':
+            double.tryParse(_roadConsumption.text.replaceComma()) ?? average,
+        'expressway':
+            double.tryParse(_expressConsumption.text.replaceComma()) ?? average,
+        'highway':
+            double.tryParse(_highwayConsumption.text.replaceComma()) ?? average,
+      };
+      await SettingsRepository(
+        ref.read(appDatabaseProvider),
+      ).setJson('vehicle_consumption_$savedVehicleId', jsonEncode(profiles));
     }
 
     if (mounted) context.pop();
@@ -683,64 +724,45 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                 ],
                 if (_loadingBrands)
                   const LinearProgressIndicator()
-                else if (_brandSearch.text.trim().isEmpty ||
-                    _filteredBrands.isNotEmpty)
-                  SizedBox(
-                    height: 224,
-                    child: GridView.builder(
-                      scrollDirection: Axis.horizontal,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            mainAxisSpacing: 10,
-                            crossAxisSpacing: 10,
-                            childAspectRatio: 1.24,
-                          ),
-                      itemCount: _filteredBrands.length,
-                      itemBuilder: (context, index) {
-                        final brand = _filteredBrands[index];
-                        final selected = _brand.text == brand;
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(18),
-                          onTap: () => _selectBrand(brand),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 220),
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? Theme.of(
-                                      context,
-                                    ).colorScheme.primary.withValues(alpha: .1)
-                                  : Theme.of(context).colorScheme.surface,
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: selected
-                                    ? Theme.of(context).colorScheme.primary
-                                    : Theme.of(
-                                        context,
-                                      ).dividerColor.withValues(alpha: .4),
-                              ),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                _BrandLogo(brand: brand),
-                                const SizedBox(height: 8),
-                                Text(
-                                  brand,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                else if (_brand.text.isEmpty &&
+                    (_brandSearch.text.trim().isEmpty ||
+                        _filteredBrands.isNotEmpty))
+                  VehicleBrandGrid(
+                    brands: _filteredBrands,
+                    onSelected: _selectBrand,
+                  )
+                else if (_brand.text.isNotEmpty) ...[
+                  Row(
+                    children: [
+                      TextButton.icon(
+                        key: const ValueKey('vehicle-back-to-brands'),
+                        onPressed: _backToBrands,
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        label: const Text('Toutes les marques'),
+                      ),
+                      const Spacer(),
+                      _BrandLogo(brand: _brand.text),
+                    ],
                   ),
+                  Text(
+                    'Gammes ${_brand.text}',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  if (_loadingModels)
+                    const LinearProgressIndicator()
+                  else if (_brandModels.isEmpty)
+                    const Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text(
+                          'Aucune gamme disponible pour cette marque. Essayez la recherche par modèle ci-dessus.',
+                        ),
+                      ),
+                    )
+                  else
+                    ..._brandModels.map(_modelTile),
+                ],
                 const SizedBox(height: 14),
                 if (_brandSearch.text.trim().isNotEmpty &&
                     _filteredBrands.isEmpty &&
@@ -754,42 +776,13 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                       ),
                     ),
                   ),
-                if (_brandSearch.text.trim().isEmpty ||
-                    _brand.text.isNotEmpty) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _brand.text.isEmpty
-                              ? 'Choisissez un modèle'
-                              : 'Modèles ${_brand.text}',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                      if (_loadingModels)
-                        const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                    ],
+                if (_brand.text.isEmpty && _brandSearch.text.trim().isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text(
+                      'Choisissez une marque pour parcourir ses gammes et versions.',
+                    ),
                   ),
-                  if (_brand.text.isNotEmpty &&
-                      _brandModels.isEmpty &&
-                      !_loadingModels)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 8),
-                      child: Text(
-                        'Aucun modèle listé pour cette marque. Vous pourrez compléter ses données après la configuration.',
-                      ),
-                    )
-                  else if (_brandModels.isNotEmpty)
-                    ..._brandModels.take(12).map(_modelTile),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Les données techniques sont préremplies depuis le catalogue lorsqu’elles sont disponibles.',
-                  ),
-                ],
               ] else ...[
                 TextFormField(
                   controller: _brand,
@@ -908,6 +901,31 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                         decimal: true,
                       ),
                     ),
+                    if (_energyType == 'electric') ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        'Consommation par type de route',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Laissez vide pour reprendre la moyenne ci-dessus.',
+                      ),
+                      const SizedBox(height: 8),
+                      _consumptionField(_cityConsumption, 'Ville (kWh/100 km)'),
+                      const SizedBox(height: 8),
+                      _consumptionField(_roadConsumption, 'Route (kWh/100 km)'),
+                      const SizedBox(height: 8),
+                      _consumptionField(
+                        _expressConsumption,
+                        'Voie express (kWh/100 km)',
+                      ),
+                      const SizedBox(height: 8),
+                      _consumptionField(
+                        _highwayConsumption,
+                        'Autoroute (kWh/100 km)',
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: _batteryDegradation,
@@ -993,7 +1011,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                         decoration: const InputDecoration(
                           labelText: 'Pénalité par km dépassé (€ / km)',
                           helperText:
-                              'Utilisée pour estimer le dépassement une fois le seuil atteint.',
+                              'Jusqu’à 3 décimales (ex. 0,064 €). Utilisée quand le kilométrage contractuel est dépassé.',
                           prefixIcon: Icon(Icons.warning_amber_rounded),
                         ),
                         keyboardType: const TextInputType.numberWithOptions(
@@ -1045,13 +1063,14 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                         ),
                       ],
                       const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: () => context.push('/settings/sketchfab'),
-                        icon: const Icon(Icons.view_in_ar_outlined),
-                        label: const Text(
-                          'Connecter Sketchfab pour le modèle 3D',
+                      if (_show3d)
+                        OutlinedButton.icon(
+                          onPressed: () => context.push('/settings/sketchfab'),
+                          icon: const Icon(Icons.view_in_ar_outlined),
+                          label: const Text(
+                            'Connecter Sketchfab pour le modèle 3D',
+                          ),
                         ),
-                      ),
                       const SizedBox(height: 12),
                       Row(
                         children: [
@@ -1202,6 +1221,13 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
         ? 'Ma voiture'
         : [brand, model].where((x) => x.isNotEmpty).join(' ');
   }
+
+  Widget _consumptionField(TextEditingController controller, String label) =>
+      TextFormField(
+        controller: controller,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(labelText: label),
+      );
 }
 
 class _VehicleFormHero extends StatelessWidget {
@@ -1271,35 +1297,125 @@ class _VehicleFormHero extends StatelessWidget {
   );
 }
 
+class VehicleBrandGrid extends StatelessWidget {
+  const VehicleBrandGrid({
+    super.key,
+    required this.brands,
+    required this.onSelected,
+    this.logoBuilder,
+  });
+
+  final List<String> brands;
+  final ValueChanged<String> onSelected;
+  final Widget Function(String brand)? logoBuilder;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = (constraints.maxWidth / 112).floor().clamp(2, 8);
+      final width = (constraints.maxWidth - (columns - 1) * 8) / columns;
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: brands
+            .map(
+              (brand) => SizedBox(
+                width: width,
+                height: 98,
+                child: InkWell(
+                  key: ValueKey(
+                    'vehicle-brand-${VehicleCatalog.normalize(brand)}',
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => onSelected(brand),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: Theme.of(
+                          context,
+                        ).dividerColor.withValues(alpha: .45),
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        logoBuilder?.call(brand) ?? _BrandLogo(brand: brand),
+                        const SizedBox(height: 6),
+                        Text(
+                          brand,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            )
+            .toList(),
+      );
+    },
+  );
+}
+
 class _VehiclePhotoPreview extends ConsumerWidget {
   const _VehiclePhotoPreview({required this.query});
   final String query;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final image = query.isEmpty
+    final imageState = query.isEmpty
         ? null
-        : ref.watch(vehicleImageProvider(query)).valueOrNull;
+        : ref.watch(vehicleImageProvider(query));
+    final image = imageState?.valueOrNull;
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
       child: Container(
         height: 190,
         width: double.infinity,
-        color: Colors.white,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          gradient: LinearGradient(
+            colors: [
+              Theme.of(context).colorScheme.surfaceContainerHighest,
+              Theme.of(context).colorScheme.surface,
+            ],
+          ),
+        ),
         alignment: Alignment.center,
         child: image == null
-            ? const Icon(
-                Icons.directions_car_filled_rounded,
-                size: 78,
-                color: Color(0xFF526274),
-              )
+            ? imageState?.isLoading == true
+                  ? const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox.square(
+                          dimension: 24,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        SizedBox(height: 10),
+                        Text('Recherche de la photo du modèle…'),
+                      ],
+                    )
+                  : const Text(
+                      'Aucune photo disponible pour ce modèle.',
+                      textAlign: TextAlign.center,
+                    )
             : Image.network(
                 image,
                 width: double.infinity,
                 height: double.infinity,
                 fit: BoxFit.contain,
                 errorBuilder: (_, _, _) =>
-                    const Icon(Icons.directions_car_filled_rounded, size: 78),
+                    const Center(child: Text('Photo indisponible')),
               ),
       ),
     );

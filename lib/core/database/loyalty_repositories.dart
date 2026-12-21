@@ -23,6 +23,19 @@ class LoyaltyRepository {
     return database.into(database.loyaltyPrograms).insert(companion);
   }
 
+  Future<bool> updateProgram(String id, LoyaltyProgramsCompanion companion) {
+    return (database.update(database.loyaltyPrograms)
+          ..where((table) => table.id.equals(id)))
+        .write(companion)
+        .then((count) => count > 0);
+  }
+
+  Future<int> deleteProgram(String id) {
+    return (database.delete(
+      database.loyaltyPrograms,
+    )..where((table) => table.id.equals(id))).go();
+  }
+
   Future<int> insertTransaction(LoyaltyTransactionsCompanion companion) {
     return database.into(database.loyaltyTransactions).insert(companion);
   }

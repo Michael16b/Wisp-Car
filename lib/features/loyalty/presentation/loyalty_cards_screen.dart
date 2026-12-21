@@ -129,6 +129,38 @@ class LoyaltyCardsScreen extends ConsumerWidget {
                         .toList(),
                     store: _storeFor(program.name),
                     onAdd: () => _addTransaction(context, ref, program),
+                    onEdit: () => _createCard(
+                      context,
+                      ref,
+                      preset: program.name,
+                      existing: program,
+                    ),
+                    onDelete: () async {
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: const Text('Supprimer cette carte ?'),
+                          content: const Text(
+                            'Les mouvements associés seront également supprimés.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context, false),
+                              child: const Text('Annuler'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(context, true),
+                              child: const Text('Supprimer'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (confirmed == true) {
+                        await ref
+                            .read(loyaltyRepositoryProvider)
+                            .deleteProgram(program.id);
+                      }
+                    },
                   ),
                 ),
               const SizedBox(height: 22),
@@ -217,18 +249,29 @@ class LoyaltyCardsScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref, {
     String? preset,
+    LoyaltyProgram? existing,
   }) async {
     final store = _storeFor(preset ?? 'Autre magasin');
     final name = TextEditingController(
-      text: preset == 'Autre magasin' ? '' : preset,
+      text: existing?.name ?? (preset == 'Autre magasin' ? '' : preset),
     );
     final conversion = TextEditingController(text: '100');
     final logoUrl = TextEditingController();
     var logoResults = <LoyaltyLogoResult>[];
     var searchingLogos = false;
     String? logoSearchMessage;
-    var currency = 'points';
+    var currency = existing?.currencyType ?? 'points';
     var color = store.$2;
+    if (existing != null) {
+      conversion.text =
+          '${(existing.conversionRateMicroUnitsPerEuro ?? 100000000) ~/ 1000000}';
+      try {
+        final savedRules =
+            jsonDecode(existing.rulesJson) as Map<String, dynamic>;
+        color = Color(savedRules['color'] as int? ?? color.toARGB32());
+        logoUrl.text = savedRules['logoUrl'] as String? ?? '';
+      } catch (_) {}
+    }
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -449,34 +492,43 @@ class LoyaltyCardsScreen extends ConsumerWidget {
               onPressed: () async {
                 final label = name.text.trim();
                 if (label.isEmpty) return;
-                final id =
-                    'loyalty-program-${DateTime.now().microsecondsSinceEpoch}';
-                await ref
-                    .read(loyaltyRepositoryProvider)
-                    .insertProgram(
-                      LoyaltyProgramsCompanion.insert(
-                        id: id,
-                        name: label,
-                        currencyType: Value(currency),
-                        conversionRateMicroUnitsPerEuro: Value(
-                          currency == 'points'
-                              ? ((int.tryParse(conversion.text) ?? 100) *
-                                    1000000)
-                              : 1000000,
-                        ),
-                        rulesJson: Value(
-                          jsonEncode({
-                            'color': color.toARGB32(),
-                            if (logoUrl.text.trim().isNotEmpty)
-                              'logoUrl': logoUrl.text.trim(),
-                          }),
-                        ),
-                        effectiveFrom: DateTime.now(),
-                      ),
-                    );
+                final repository = ref.read(loyaltyRepositoryProvider);
+                final colorAndLogo = jsonEncode({
+                  'color': color.toARGB32(),
+                  if (logoUrl.text.trim().isNotEmpty)
+                    'logoUrl': logoUrl.text.trim(),
+                });
+                final conversionRate = Value(
+                  currency == 'points'
+                      ? ((int.tryParse(conversion.text) ?? 100) * 1000000)
+                      : 1000000,
+                );
+                if (existing == null) {
+                  await repository.insertProgram(
+                    LoyaltyProgramsCompanion.insert(
+                      id: 'loyalty-program-${DateTime.now().microsecondsSinceEpoch}',
+                      name: label,
+                      currencyType: Value(currency),
+                      conversionRateMicroUnitsPerEuro: conversionRate,
+                      rulesJson: Value(colorAndLogo),
+                      effectiveFrom: DateTime.now(),
+                    ),
+                  );
+                } else {
+                  await repository.updateProgram(
+                    existing.id,
+                    LoyaltyProgramsCompanion(
+                      name: Value(label),
+                      currencyType: Value(currency),
+                      conversionRateMicroUnitsPerEuro: conversionRate,
+                      rulesJson: Value(colorAndLogo),
+                      effectiveFrom: Value(existing.effectiveFrom),
+                    ),
+                  );
+                }
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
               },
-              child: const Text('Créer la carte'),
+              child: Text(existing == null ? 'Créer la carte' : 'Enregistrer'),
             ),
           ],
         ),
@@ -586,11 +638,15 @@ class _LoyaltyCard extends StatelessWidget {
     required this.transactions,
     required this.store,
     required this.onAdd,
+    required this.onEdit,
+    required this.onDelete,
   });
   final LoyaltyProgram program;
   final List<LoyaltyTransaction> transactions;
   final (String, Color, IconData) store;
   final VoidCallback onAdd;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
   @override
   Widget build(BuildContext context) {
     final balance =
@@ -657,7 +713,31 @@ class _LoyaltyCard extends StatelessWidget {
                   ),
                 ),
               ),
-              const Icon(Icons.contactless_rounded, color: Colors.white70),
+              PopupMenuButton<String>(
+                color: Theme.of(context).colorScheme.surface,
+                onSelected: (value) {
+                  if (value == 'edit') onEdit();
+                  if (value == 'delete') onDelete();
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'edit',
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(Icons.edit_outlined),
+                      title: Text('Modifier'),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(Icons.delete_outline_rounded),
+                      title: Text('Supprimer'),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
           const SizedBox(height: 22),

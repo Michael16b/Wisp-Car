@@ -139,7 +139,9 @@ class EnergyScreen extends ConsumerWidget {
                             leading: CircleAvatar(child: Icon(entry.icon)),
                             title: Text(entry.title),
                             subtitle: Text(
-                              '${car?.name ?? 'Véhicule'} · ${entry.date.day.toString().padLeft(2, '0')}/${entry.date.month.toString().padLeft(2, '0')}/${entry.date.year}${entry.loyaltyCents > 0 ? ' · +${(entry.loyaltyCents / 100).toStringAsFixed(2)} € cagnotte' : ''}',
+                              '${car?.name ?? 'Véhicule'} · ${entry.date.day.toString().padLeft(2, '0')}/${entry.date.month.toString().padLeft(2, '0')}/${entry.date.year}\nPayé ${(entry.cents / 100).toStringAsFixed(2)} € · coût net ${((entry.cents - entry.loyaltyCents).clamp(0, 1 << 60) / 100).toStringAsFixed(2)} €${entry.loyaltyCents > 0 ? ' · +${(entry.loyaltyCents / 100).toStringAsFixed(2)} € fidélité' : ''}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                             ),
                             trailing: PopupMenuButton<String>(
                               tooltip: 'Actions sur cette opération',
@@ -820,246 +822,322 @@ class _EnergyFormState extends State<_EnergyForm> {
     String? programId;
     DateTime? validUntil;
     Station? created;
-    await showDialog<void>(
+    await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Nouvelle borne'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: name,
-                  decoration: const InputDecoration(
-                    labelText: 'Nom / réseau de la borne',
-                  ),
+        builder: (context, setDialogState) => Container(
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .9,
+          ),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(
+              color: Theme.of(context).dividerColor.withValues(alpha: .5),
+            ),
+          ),
+          child: Column(
+            children: [
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Theme.of(context).dividerColor,
+                  borderRadius: BorderRadius.circular(99),
                 ),
-                TextField(
-                  controller: address,
-                  decoration: const InputDecoration(
-                    labelText: 'Adresse (facultative)',
-                  ),
-                ),
-                if (_electric)
-                  TextField(
-                    controller: price,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Prix de base (€ / kWh)',
-                      helperText:
-                          'Tarif confirmé par l’opérateur ou votre facture.',
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: Theme.of(
+                      context,
+                    ).colorScheme.primary.withValues(alpha: .12),
+                    child: Icon(
+                      Icons.ev_station_rounded,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                   ),
-                if (_electric) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    'Profils de recharge',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const Text(
-                    'Indiquez les puissances proposées par cette borne.',
-                  ),
-                  const SizedBox(height: 8),
-                  ...profiles.asMap().entries.map(
-                    (entry) => Row(
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: TextField(
-                            controller: entry.value.power,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: const InputDecoration(
-                              labelText: 'Puissance (kW)',
-                            ),
-                          ),
+                        Text(
+                          'Nouvelle borne',
+                          style: Theme.of(context).textTheme.titleLarge,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: entry.value.price,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: const InputDecoration(
-                              labelText: 'Prix €/kWh',
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Retirer ce profil',
-                          onPressed: profiles.length == 1
-                              ? null
-                              : () => setDialogState(
-                                  () => profiles.removeAt(entry.key),
-                                ),
-                          icon: const Icon(Icons.remove_circle_outline),
-                        ),
+                        const Text('Tarifs, puissances et fidélité'),
                       ],
                     ),
                   ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => setDialogState(
-                        () => profiles.add(_StationProfileDraft()),
+                  IconButton(
+                    tooltip: 'Fermer',
+                    onPressed: () => Navigator.pop(dialogContext),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        controller: name,
+                        decoration: const InputDecoration(
+                          labelText: 'Nom / réseau de la borne',
+                        ),
                       ),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Ajouter un profil'),
+                      TextField(
+                        controller: address,
+                        decoration: const InputDecoration(
+                          labelText: 'Adresse (facultative)',
+                        ),
+                      ),
+                      if (_electric)
+                        TextField(
+                          controller: price,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Prix de base (€ / kWh)',
+                            helperText:
+                                'Tarif confirmé par l’opérateur ou votre facture.',
+                          ),
+                        ),
+                      if (_electric) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          'Profils de recharge',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const Text(
+                          'Indiquez les puissances proposées par cette borne.',
+                        ),
+                        const SizedBox(height: 8),
+                        ...profiles.asMap().entries.map(
+                          (entry) => Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: entry.value.power,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                  decoration: const InputDecoration(
+                                    labelText: 'Puissance (kW)',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextField(
+                                  controller: entry.value.price,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                  decoration: const InputDecoration(
+                                    labelText: 'Prix €/kWh',
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Retirer ce profil',
+                                onPressed: profiles.length == 1
+                                    ? null
+                                    : () => setDialogState(
+                                        () => profiles.removeAt(entry.key),
+                                      ),
+                                icon: const Icon(Icons.remove_circle_outline),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () => setDialogState(
+                              () => profiles.add(_StationProfileDraft()),
+                            ),
+                            icon: const Icon(Icons.add),
+                            label: const Text('Ajouter un profil'),
+                          ),
+                        ),
+                      ],
+                      DropdownButtonFormField<String?>(
+                        initialValue: programId,
+                        decoration: const InputDecoration(
+                          labelText: 'Carte de fidélité (facultative)',
+                        ),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('Aucune cagnotte'),
+                          ),
+                          ...availablePrograms.map(
+                            (program) => DropdownMenuItem<String?>(
+                              value: program.id,
+                              child: Text(program.name),
+                            ),
+                          ),
+                          const DropdownMenuItem<String?>(
+                            value: '__create_loyalty__',
+                            child: Text('＋ Créer une carte ici…'),
+                          ),
+                        ],
+                        onChanged: (value) async {
+                          if (value != '__create_loyalty__') {
+                            setDialogState(() => programId = value);
+                            return;
+                          }
+                          final createdId = await _createLoyaltyProgram(
+                            context,
+                          );
+                          if (createdId == null) return;
+                          final created = await widget.ref
+                              .read(loyaltyRepositoryProvider)
+                              .watchPrograms()
+                              .first;
+                          final program = created
+                              .where((item) => item.id == createdId)
+                              .firstOrNull;
+                          if (program != null) {
+                            availablePrograms.add(program);
+                            setDialogState(() => programId = createdId);
+                          }
+                        },
+                      ),
+                      if (programId != null)
+                        TextField(
+                          controller: loyaltyRate,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Cagnotte (€ / kWh)',
+                            helperText: 'Ex. 0,23 € gagnés par kWh.',
+                          ),
+                        ),
+                      if (programId != null)
+                        TextField(
+                          controller: dailyCap,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Plafond éligible par jour (kWh)',
+                            helperText:
+                                'Laissez vide pour ne pas appliquer de plafond.',
+                          ),
+                        ),
+                      if (programId != null)
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final date = await showDatePicker(
+                              context: context,
+                              initialDate: DateTime.now(),
+                              firstDate: DateTime.now(),
+                              lastDate: DateTime.now().add(
+                                const Duration(days: 3650),
+                              ),
+                            );
+                            if (date != null) {
+                              setDialogState(() => validUntil = date);
+                            }
+                          },
+                          icon: const Icon(Icons.event_outlined),
+                          label: Text(
+                            validUntil == null
+                                ? 'Promotion sans date de fin'
+                                : 'Jusqu’au ${validUntil!.day}/${validUntil!.month}/${validUntil!.year}',
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('Annuler'),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () async {
+                        if (name.text.trim().isEmpty) return;
+                        final rules = _StationRules(
+                          favorite: false,
+                          priceEuroPerKwh: _number(price.text),
+                          loyaltyEuroPerKwh: _number(loyaltyRate.text),
+                          dailyCapKwh: _number(dailyCap.text),
+                          validUntil: validUntil,
+                          programId: programId,
+                          profiles: _electric
+                              ? profiles
+                                    .map(
+                                      (profile) => _StationProfile(
+                                        powerKw: _number(profile.power.text),
+                                        priceEuroPerKwh: _number(
+                                          profile.price.text,
+                                        ),
+                                      ),
+                                    )
+                                    .where((profile) => profile.powerKw > 0)
+                                    .toList()
+                              : const [],
+                        );
+                        final id =
+                            'station-${DateTime.now().microsecondsSinceEpoch}';
+                        await widget.ref
+                            .read(stationRepositoryProvider)
+                            .insert(
+                              StationsCompanion.insert(
+                                id: id,
+                                name: name.text.trim(),
+                                address: Value(
+                                  address.text.trim().isEmpty
+                                      ? null
+                                      : address.text.trim(),
+                                ),
+                                notes: Value(rules.encode()),
+                              ),
+                            );
+                        created = Station(
+                          id: id,
+                          name: name.text.trim(),
+                          address: address.text.trim().isEmpty
+                              ? null
+                              : address.text.trim(),
+                          operatorId: null,
+                          latitude: null,
+                          longitude: null,
+                          stationType: null,
+                          energyTypes: '',
+                          notes: rules.encode(),
+                          createdAt: DateTime.now(),
+                        );
+                        if (dialogContext.mounted) Navigator.pop(dialogContext);
+                      },
+                      child: const Text('Enregistrer la borne'),
                     ),
                   ),
                 ],
-                DropdownButtonFormField<String?>(
-                  initialValue: programId,
-                  decoration: const InputDecoration(
-                    labelText: 'Carte de fidélité (facultative)',
-                  ),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Aucune cagnotte'),
-                    ),
-                    ...availablePrograms.map(
-                      (program) => DropdownMenuItem<String?>(
-                        value: program.id,
-                        child: Text(program.name),
-                      ),
-                    ),
-                    const DropdownMenuItem<String?>(
-                      value: '__create_loyalty__',
-                      child: Text('＋ Créer une carte ici…'),
-                    ),
-                  ],
-                  onChanged: (value) async {
-                    if (value != '__create_loyalty__') {
-                      setDialogState(() => programId = value);
-                      return;
-                    }
-                    final createdId = await _createLoyaltyProgram(context);
-                    if (createdId == null) return;
-                    final created = await widget.ref
-                        .read(loyaltyRepositoryProvider)
-                        .watchPrograms()
-                        .first;
-                    final program = created
-                        .where((item) => item.id == createdId)
-                        .firstOrNull;
-                    if (program != null) {
-                      availablePrograms.add(program);
-                      setDialogState(() => programId = createdId);
-                    }
-                  },
-                ),
-                if (programId != null)
-                  TextField(
-                    controller: loyaltyRate,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Cagnotte (€ / kWh)',
-                      helperText: 'Ex. 0,23 € gagnés par kWh.',
-                    ),
-                  ),
-                if (programId != null)
-                  TextField(
-                    controller: dailyCap,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Plafond éligible par jour (kWh)',
-                      helperText:
-                          'Laissez vide pour ne pas appliquer de plafond.',
-                    ),
-                  ),
-                if (programId != null)
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final date = await showDatePicker(
-                        context: context,
-                        initialDate: DateTime.now(),
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime.now().add(
-                          const Duration(days: 3650),
-                        ),
-                      );
-                      if (date != null) setDialogState(() => validUntil = date);
-                    },
-                    icon: const Icon(Icons.event_outlined),
-                    label: Text(
-                      validUntil == null
-                          ? 'Promotion sans date de fin'
-                          : 'Jusqu’au ${validUntil!.day}/${validUntil!.month}/${validUntil!.year}',
-                    ),
-                  ),
-              ],
-            ),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Annuler'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                if (name.text.trim().isEmpty) return;
-                final rules = _StationRules(
-                  favorite: false,
-                  priceEuroPerKwh: _number(price.text),
-                  loyaltyEuroPerKwh: _number(loyaltyRate.text),
-                  dailyCapKwh: _number(dailyCap.text),
-                  validUntil: validUntil,
-                  programId: programId,
-                  profiles: _electric
-                      ? profiles
-                            .map(
-                              (profile) => _StationProfile(
-                                powerKw: _number(profile.power.text),
-                                priceEuroPerKwh: _number(profile.price.text),
-                              ),
-                            )
-                            .where((profile) => profile.powerKw > 0)
-                            .toList()
-                      : const [],
-                );
-                final id = 'station-${DateTime.now().microsecondsSinceEpoch}';
-                await widget.ref
-                    .read(stationRepositoryProvider)
-                    .insert(
-                      StationsCompanion.insert(
-                        id: id,
-                        name: name.text.trim(),
-                        address: Value(
-                          address.text.trim().isEmpty
-                              ? null
-                              : address.text.trim(),
-                        ),
-                        notes: Value(rules.encode()),
-                      ),
-                    );
-                created = Station(
-                  id: id,
-                  name: name.text.trim(),
-                  address: address.text.trim().isEmpty
-                      ? null
-                      : address.text.trim(),
-                  operatorId: null,
-                  latitude: null,
-                  longitude: null,
-                  stationType: null,
-                  energyTypes: '',
-                  notes: rules.encode(),
-                  createdAt: DateTime.now(),
-                );
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-              },
-              child: const Text('Enregistrer la borne'),
-            ),
-          ],
         ),
       ),
     );

@@ -26,7 +26,10 @@ class VehicleImageSearch {
         'intitle:"$ascii" mime:png',
         '"$ascii" car transparent png',
         '$ascii automobile mime:png',
+        'intitle:"$ascii"',
+        '"$ascii" car',
       };
+      final allCandidates = <({int score, String url, String mime})>[];
       for (final search in queries) {
         final uri = Uri.https('commons.wikimedia.org', '/w/api.php', {
           'action': 'query',
@@ -53,7 +56,7 @@ class VehicleImageSearch {
             (payload['query'] as Map<String, dynamic>?)?['pages']
                 as Map<String, dynamic>?;
         if (pages == null) continue;
-        final candidates = <({int score, String url})>[];
+        final candidates = <({int score, String url, String mime})>[];
         for (final raw in pages.values) {
           final page = raw as Map<String, dynamic>;
           final info = page['imageinfo'] as List?;
@@ -63,7 +66,7 @@ class VehicleImageSearch {
           final mime = '${item['mime'] ?? ''}';
           if (url is! String ||
               !url.startsWith('https://') ||
-              mime != 'image/png') {
+              (mime != 'image/png' && mime != 'image/jpeg')) {
             continue;
           }
           final title = '${page['title'] ?? ''}'.toLowerCase();
@@ -72,18 +75,34 @@ class VehicleImageSearch {
               .split(RegExp(r'[^a-z0-9]+'))
               .where((token) => token.length > 1);
           final score = tokens.where(title.contains).length;
-          candidates.add((score: score, url: url));
+          candidates.add((score: score, url: url, mime: mime));
         }
-        if (candidates.isNotEmpty) {
-          candidates.sort((a, b) => b.score.compareTo(a.score));
-          for (final candidate in candidates.take(5)) {
-            if (await _hasTransparentBackground(client, candidate.url)) {
-              return candidate.url;
-            }
-          }
+        allCandidates.addAll(candidates);
+      }
+      final unique = <String, ({int score, String url, String mime})>{};
+      for (final candidate in allCandidates) {
+        final previous = unique[candidate.url];
+        if (previous == null || candidate.score > previous.score) {
+          unique[candidate.url] = candidate;
         }
       }
-      return null;
+      final ranked = unique.values.toList()
+        ..sort((a, b) {
+          final aPng = a.mime == 'image/png' ? 0 : 1;
+          final bPng = b.mime == 'image/png' ? 0 : 1;
+          final byType = aPng.compareTo(bPng);
+          return byType != 0 ? byType : b.score.compareTo(a.score);
+        });
+      for (final candidate in ranked.where(
+        (item) => item.mime == 'image/png',
+      )) {
+        if (await _hasTransparentBackground(client, candidate.url)) {
+          return candidate.url;
+        }
+      }
+      // Wikimedia Commons has few cut-out PNGs for newer cars. A licensed
+      // reference photo is preferable to a fake illustration or an empty box.
+      return ranked.firstOrNull?.url;
     } catch (_) {
       return null;
     } finally {

@@ -347,7 +347,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -359,6 +359,13 @@ class AppDatabase extends _$AppDatabase {
         await migrator.addColumn(vehicles, vehicles.leaseContractEndDate);
         await migrator.addColumn(vehicles, vehicles.leaseMileageLimitMeters);
         await migrator.addColumn(vehicles, vehicles.leasePenaltyCentsPerKm);
+      }
+      if (from < 3) {
+        // Store lease penalties in milli-euros/km so rates such as 0.064 are
+        // not rounded to 0.06 when the form is saved.
+        await customStatement(
+          'UPDATE vehicles SET lease_penalty_cents_per_km = lease_penalty_cents_per_km * 10 WHERE lease_penalty_cents_per_km IS NOT NULL',
+        );
       }
     },
   );

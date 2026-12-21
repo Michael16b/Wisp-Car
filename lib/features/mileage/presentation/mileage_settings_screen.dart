@@ -25,6 +25,8 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
   bool _professionalUse = false;
   bool _resetEachFiscalYear = true;
   bool _electricUplift = true;
+  bool _deductLeaseFromNet = true;
+  int _leaseDeductionPercent = 100;
   bool _loading = true;
   bool _saving = false;
 
@@ -65,6 +67,9 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
         }
         _resetEachFiscalYear = values['resetEachFiscalYear'] as bool? ?? true;
         _electricUplift = values['electricUplift'] as bool? ?? true;
+        _deductLeaseFromNet = values['deductLeaseFromNet'] as bool? ?? true;
+        _leaseDeductionPercent =
+            (values['leaseDeductionPercent'] as num?)?.toInt() ?? 100;
         final savedYear = (values['previousAnnualKmYear'] as num?)?.toInt();
         if (_resetEachFiscalYear &&
             savedYear != null &&
@@ -97,6 +102,8 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
         'previousAnnualKmYear': DateTime.now().year,
         'resetEachFiscalYear': _resetEachFiscalYear,
         'electricUplift': _electricUplift,
+        'deductLeaseFromNet': _deductLeaseFromNet,
+        'leaseDeductionPercent': _leaseDeductionPercent,
         'companyRateEuroPerKm':
             double.tryParse(_companyRate.text.replaceAll(',', '.')) ?? .6,
         'customTiers': _tiers
@@ -298,6 +305,40 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
                   value: _electricUplift,
                   onChanged: (value) => setState(() => _electricUplift = value),
                 ),
+                const Divider(height: 24),
+                SwitchListTile.adaptive(
+                  key: const ValueKey('deduct-lease-from-net'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Déduire le loyer des IK nettes'),
+                  subtitle: const Text(
+                    'Désactivez cette option si le loyer ne doit pas réduire votre gain professionnel.',
+                  ),
+                  value: _deductLeaseFromNet,
+                  onChanged: (value) =>
+                      setState(() => _deductLeaseFromNet = value),
+                ),
+                if (_deductLeaseFromNet) ...[
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Part du loyer prise en compte'),
+                    subtitle: Text(
+                      '$_leaseDeductionPercent % du loyer mensuel',
+                    ),
+                  ),
+                  Slider(
+                    key: const ValueKey('lease-deduction-percent'),
+                    value: _leaseDeductionPercent.toDouble(),
+                    min: 0,
+                    max: 100,
+                    divisions: 20,
+                    label: '$_leaseDeductionPercent %',
+                    onChanged: (value) =>
+                        setState(() => _leaseDeductionPercent = value.round()),
+                  ),
+                  const Text(
+                    'La part restante du loyer reste visible dans les dépenses, mais ne réduit pas le net des indemnités.',
+                  ),
+                ],
                 const SizedBox(height: 14),
                 Card(
                   child: Padding(
@@ -320,6 +361,31 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
                     ),
                   ),
                 ),
+                if (_scale == 'fiscal') ...[
+                  const SizedBox(height: 10),
+                  Card(
+                    child: ExpansionTile(
+                      key: const ValueKey('fiscal-2026-details'),
+                      leading: const Icon(Icons.table_chart_outlined),
+                      title: const Text('Détail du barème fiscal 2026'),
+                      subtitle: const Text(
+                        'Formule appliquée au cumul annuel selon les CV du véhicule',
+                      ),
+                      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      children: [
+                        const Text(
+                          'La tranche dépend du total de kilomètres professionnels de l’année. La distance d’un trajet est multipliée par le taux correspondant ; entre 5 001 et 20 000 km, un montant fixe s’ajoute.',
+                        ),
+                        const SizedBox(height: 12),
+                        const _FiscalRateTable(),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Pour un véhicule électrique, activez la majoration de 20 % ci-dessus si elle s’applique à votre situation.',
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
               const SizedBox(height: 22),
               FilledButton.icon(
@@ -348,4 +414,46 @@ class _MileageTierDraft {
     limit.dispose();
     rate.dispose();
   }
+}
+
+class _FiscalRateTable extends StatelessWidget {
+  const _FiscalRateTable();
+
+  static const _rates = [
+    ('3 CV et moins', '0,529', '0,316 + 1 065 €', '0,370'),
+    ('4 CV', '0,606', '0,340 + 1 330 €', '0,407'),
+    ('5 CV', '0,636', '0,357 + 1 395 €', '0,427'),
+    ('6 CV', '0,665', '0,374 + 1 457 €', '0,447'),
+    ('7 CV et plus', '0,697', '0,394 + 1 515 €', '0,470'),
+  ];
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: DataTable(
+      columnSpacing: 18,
+      columns: const [
+        DataColumn(label: Text('Puissance')),
+        DataColumn(label: Text('≤ 5 000 km')),
+        DataColumn(label: Text('5 001–20 000 km')),
+        DataColumn(label: Text('> 20 000 km')),
+      ],
+      rows: _rates
+          .map(
+            (row) => DataRow(
+              cells: [
+                DataCell(Text(row.$1)),
+                DataCell(Text('d × ${row.$2}')),
+                DataCell(
+                  Text(
+                    '(d × ${row.$3.split(' + ').first}) + ${row.$3.split(' + ').last}',
+                  ),
+                ),
+                DataCell(Text('d × ${row.$4}')),
+              ],
+            ),
+          )
+          .toList(),
+    ),
+  );
 }

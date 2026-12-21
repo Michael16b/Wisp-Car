@@ -33,7 +33,7 @@ void main() {
       calculator.estimatedMileagePenaltyCents(
         currentMileageMeters: 60250000,
         contractMileageLimitMeters: 60000000,
-        penaltyCentsPerKm: 120,
+        penaltyCentsPerKm: 1200,
         triggerReached: false,
       ),
       0,
@@ -42,10 +42,22 @@ void main() {
       calculator.estimatedMileagePenaltyCents(
         currentMileageMeters: 60250000,
         contractMileageLimitMeters: 60000000,
-        penaltyCentsPerKm: 120,
+        penaltyCentsPerKm: 1200,
         triggerReached: true,
       ),
       30000,
+    );
+  });
+
+  test('keeps three decimal places in a per-kilometre lease rate', () {
+    expect(
+      calculator.estimatedMileagePenaltyCents(
+        currentMileageMeters: 60250000,
+        contractMileageLimitMeters: 60000000,
+        penaltyCentsPerKm: 64,
+        triggerReached: true,
+      ),
+      1600,
     );
   });
 
@@ -54,7 +66,7 @@ void main() {
       calculator.estimatedMileagePenaltyCents(
         currentMileageMeters: 59000000,
         contractMileageLimitMeters: 60000000,
-        penaltyCentsPerKm: 120,
+        penaltyCentsPerKm: 1200,
         triggerReached: true,
       ),
       0,
@@ -63,7 +75,7 @@ void main() {
       calculator.estimatedMileagePenaltyCents(
         currentMileageMeters: 63000000,
         contractMileageLimitMeters: null,
-        penaltyCentsPerKm: 120,
+        penaltyCentsPerKm: 1200,
         triggerReached: true,
       ),
       0,

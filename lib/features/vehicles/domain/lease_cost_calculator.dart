@@ -35,6 +35,7 @@ class LeaseCostCalculator {
     }
     final excessMeters = currentMileageMeters - contractMileageLimitMeters;
     if (excessMeters <= 0) return 0;
-    return (excessMeters * penaltyCentsPerKm / 1000).round();
+    // Despite the legacy column name, values are now milli-euros per km.
+    return (excessMeters * penaltyCentsPerKm / 10000).round();
   }
 }

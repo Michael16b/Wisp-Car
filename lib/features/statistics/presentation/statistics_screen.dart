@@ -9,6 +9,7 @@ import '../../trips/presentation/trips_providers.dart';
 import '../../vehicles/presentation/vehicles_providers.dart';
 import '../../vehicles/domain/lease_cost_calculator.dart';
 import '../../loyalty/presentation/loyalty_providers.dart';
+import 'statistics_providers.dart';
 
 class StatisticsScreen extends ConsumerStatefulWidget {
   const StatisticsScreen({super.key});
@@ -29,6 +30,9 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     final vehicles = ref.watch(activeVehiclesProvider);
     final units =
         ref.watch(trackingUnitsProvider).valueOrNull ?? const TrackingUnits();
+    final mileagePreferences =
+        ref.watch(mileageSettingsProvider).valueOrNull ??
+        const <String, dynamic>{};
     if ([
       trips,
       charges,
@@ -190,8 +194,16 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
               item.expenseType != 'mileage_penalty',
         )
         .fold<int>(0, (sum, item) => sum + item.amountCents);
+    final deductLeaseFromNet =
+        mileagePreferences['deductLeaseFromNet'] as bool? ?? true;
+    final leaseDeductionPercent =
+        ((mileagePreferences['leaseDeductionPercent'] as num?)?.toInt() ?? 100)
+            .clamp(0, 100);
+    final deductibleLeaseCents = deductLeaseFromNet
+        ? (monthlyLeaseCents * leaseDeductionPercent / 100).round()
+        : 0;
     final contractCostsCents =
-        monthlyLeaseCents +
+        deductibleLeaseCents +
         monthlyPenaltyCents +
         estimatedPenaltyCents +
         otherVehicleCostsCents;
