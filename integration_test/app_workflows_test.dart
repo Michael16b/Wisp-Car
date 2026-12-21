@@ -203,8 +203,12 @@ void main() {
       find.widgetWithText(TextFormField, 'Distance aller (km)'),
       '42',
     );
-    await _scrollTileIntoTapArea(tester, 'Enregistrer le trajet');
-    await tester.pump(const Duration(milliseconds: 450));
+    final tripFormList = find.byType(ListView).last;
+    final tripFormPosition = Scrollable.of(
+      tester.element(tripFormList),
+    ).position;
+    tripFormPosition.jumpTo(tripFormPosition.maxScrollExtent);
+    await tester.pump();
     await tester.tap(find.text('Enregistrer le trajet'));
     await tester.pump(const Duration(milliseconds: 450));
     final savedTrips = await TripRepository(database).watchAll().first;
