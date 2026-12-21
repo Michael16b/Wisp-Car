@@ -311,7 +311,7 @@ class _MileageSettingsScreenState extends ConsumerState<MileageSettingsScreen> {
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Déduire le loyer des IK nettes'),
                   subtitle: const Text(
-                    'Désactivez cette option si le loyer ne doit pas réduire votre gain professionnel.',
+                    'Cette option s’applique aux véhicules marqués en usage professionnel. Les loyers des véhicules personnels restent des dépenses sans réduire les IK.',
                   ),
                   value: _deductLeaseFromNet,
                   onChanged: (value) =>

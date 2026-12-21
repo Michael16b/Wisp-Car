@@ -1,6 +1,16 @@
 class LeaseCostCalculator {
   const LeaseCostCalculator();
 
+  int deductibleRentCents({
+    required int rentCents,
+    required bool professionalUse,
+    required bool deductFromIkNet,
+    int deductionPercent = 100,
+  }) {
+    if (rentCents <= 0 || !professionalUse || !deductFromIkNet) return 0;
+    return (rentCents * deductionPercent.clamp(0, 100) / 100).round();
+  }
+
   int monthlyRentCents({
     required bool hasLease,
     required int rentCents,

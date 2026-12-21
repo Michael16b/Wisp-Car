@@ -1044,7 +1044,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Véhicule en LOA / LLD'),
                       subtitle: const Text(
-                        'Ajoute le loyer mensuel aux coûts du véhicule.',
+                        'Le loyer reste une dépense du véhicule. Sa déduction des IK dépend de l’usage professionnel et du pourcentage défini dans Réglages.',
                       ),
                       value: _hasLease,
                       onChanged: (value) => setState(() => _hasLease = value),
@@ -1190,8 +1190,10 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                       SwitchListTile.adaptive(
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Usage professionnel'),
-                        subtitle: const Text(
-                          'Active le calcul des indemnités sur vos trajets pro.',
+                        subtitle: Text(
+                          _professionalUse
+                              ? 'Active les IK pro et permet de déduire la part configurée du loyer LOA / LLD.'
+                              : 'Le loyer reste une dépense véhicule et ne réduit pas les IK nettes.',
                         ),
                         value: _professionalUse,
                         onChanged: (value) =>

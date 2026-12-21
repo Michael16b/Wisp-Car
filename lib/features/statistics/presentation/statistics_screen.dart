@@ -199,9 +199,17 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     final leaseDeductionPercent =
         ((mileagePreferences['leaseDeductionPercent'] as num?)?.toInt() ?? 100)
             .clamp(0, 100);
-    final deductibleLeaseCents = deductLeaseFromNet
-        ? (monthlyLeaseCents * leaseDeductionPercent / 100).round()
-        : 0;
+    final deductibleLeaseCents = reportCars
+        .where((car) => car.professionalUse)
+        .fold<int>(0, (sum, car) {
+          return sum +
+              leaseCalculator.deductibleRentCents(
+                rentCents: monthlyLeaseByVehicle[car.id] ?? 0,
+                professionalUse: car.professionalUse,
+                deductFromIkNet: deductLeaseFromNet,
+                deductionPercent: leaseDeductionPercent,
+              );
+        });
     final contractCostsCents =
         deductibleLeaseCents +
         monthlyPenaltyCents +

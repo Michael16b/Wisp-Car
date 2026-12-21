@@ -22,12 +22,14 @@ class PlanningForecast {
   const PlanningForecast({
     required this.estimates,
     required this.leaseCents,
+    required this.deductibleLeaseCents,
     required this.penaltyCents,
     required this.garageCents,
   });
 
   final List<PlannedTripEstimate> estimates;
   final int leaseCents;
+  final int deductibleLeaseCents;
   final int penaltyCents;
   final int garageCents;
 
@@ -36,7 +38,11 @@ class PlanningForecast {
       estimates.fold(0, (sum, item) => sum + item.energyCostCents);
   int get unavailableTrips => estimates.where((item) => item.inGarage).length;
   int get netCents =>
-      totalIkCents - energyCents - leaseCents - penaltyCents - garageCents;
+      totalIkCents -
+      energyCents -
+      deductibleLeaseCents -
+      penaltyCents -
+      garageCents;
 }
 
 class PlanningForecastCalculator {
@@ -173,7 +179,13 @@ class PlanningForecastCalculator {
 
     const leaseCalculator = LeaseCostCalculator();
     var leaseCents = 0;
+    var deductibleLeaseCents = 0;
     var penaltyCents = 0;
+    final deductLeaseFromNet =
+        mileagePreferences['deductLeaseFromNet'] as bool? ?? true;
+    final leaseDeductionPercent =
+        ((mileagePreferences['leaseDeductionPercent'] as num?)?.toInt() ?? 100)
+            .clamp(0, 100);
     final garageCents = garageStops
         .where(
           (stop) =>
@@ -181,12 +193,19 @@ class PlanningForecastCalculator {
         )
         .fold<int>(0, (sum, stop) => sum + stop.estimatedCostCents);
     for (final car in vehicles.where((item) => item.hasLease)) {
-      leaseCents += leaseCalculator.monthlyRentCents(
+      final rentCents = leaseCalculator.monthlyRentCents(
         hasLease: car.hasLease,
         rentCents: car.leaseMonthlyPaymentCents,
         vehicleCreatedAt: car.createdAt,
         month: month,
         contractEndDate: car.leaseContractEndDate,
+      );
+      leaseCents += rentCents;
+      deductibleLeaseCents += leaseCalculator.deductibleRentCents(
+        rentCents: rentCents,
+        professionalUse: car.professionalUse,
+        deductFromIkNet: deductLeaseFromNet,
+        deductionPercent: leaseDeductionPercent,
       );
       final endDate = car.leaseContractEndDate;
       final endsThisMonth =
@@ -217,6 +236,7 @@ class PlanningForecastCalculator {
     return PlanningForecast(
       estimates: estimates,
       leaseCents: leaseCents,
+      deductibleLeaseCents: deductibleLeaseCents,
       penaltyCents: penaltyCents,
       garageCents: garageCents,
     );

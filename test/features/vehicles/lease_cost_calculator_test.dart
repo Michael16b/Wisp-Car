@@ -4,6 +4,29 @@ import 'package:wisp_car/features/vehicles/domain/lease_cost_calculator.dart';
 void main() {
   const calculator = LeaseCostCalculator();
 
+  test(
+    'lease deduction applies only to professional vehicles and chosen share',
+    () {
+      expect(
+        calculator.deductibleRentCents(
+          rentCents: 32000,
+          professionalUse: false,
+          deductFromIkNet: true,
+        ),
+        0,
+      );
+      expect(
+        calculator.deductibleRentCents(
+          rentCents: 32000,
+          professionalUse: true,
+          deductFromIkNet: true,
+          deductionPercent: 50,
+        ),
+        16000,
+      );
+    },
+  );
+
   test('monthly lease rent is charged only while the contract is active', () {
     final createdAt = DateTime(2026, 1, 5);
     expect(

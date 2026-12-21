@@ -108,6 +108,25 @@ void main() {
     expect(result.leaseCents, 0);
   });
 
+  test('personal-use lease remains an expense but does not reduce net IK', () {
+    final personalVehicle = vehicle.copyWith(professionalUse: false);
+    final result = const PlanningForecastCalculator().calculate(
+      month: jan,
+      plannedTrips: const [],
+      garageStops: const [],
+      vehicles: [personalVehicle],
+      completedTrips: const [],
+      mileagePreferences: const {'professionalUse': true},
+      electricityPricePerKwh: const {},
+      fuelPricePerLiter: const {},
+      consumptionProfiles: const {},
+    );
+
+    expect(result.leaseCents, 32000);
+    expect(result.deductibleLeaseCents, 0);
+    expect(result.netCents, 0);
+  });
+
   test('future monthly IK include earlier planned professional kilometres', () {
     final earlier = PlannedTrip(
       id: 'jan',
