@@ -25,6 +25,7 @@ class EnergyScreen extends ConsumerWidget {
     final charging = ref.watch(chargingSessionsProvider);
     final fuel = ref.watch(fuelSessionsProvider);
     final vehicles = ref.watch(activeVehiclesProvider);
+    final currentCars = vehicles.valueOrNull ?? const <Vehicle>[];
     final trips = ref.watch(tripsProvider).valueOrNull ?? const <Trip>[];
     final units =
         ref.watch(trackingUnitsProvider).valueOrNull ?? const TrackingUnits();
@@ -111,13 +112,6 @@ class EnergyScreen extends ConsumerWidget {
                             'Recharges & pleins',
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
-                        ),
-                        FilledButton.tonalIcon(
-                          onPressed: cars.isEmpty
-                              ? null
-                              : () => _showAdd(context, ref, cars),
-                          icon: const Icon(Icons.add),
-                          label: const Text('Ajouter'),
                         ),
                       ],
                     ),
@@ -347,10 +341,26 @@ class EnergyScreen extends ConsumerWidget {
           },
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push('/trips/new'),
-        icon: const Icon(Icons.route),
-        label: const Text('Nouveau trajet'),
+      floatingActionButton: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FilledButton.tonalIcon(
+            key: const ValueKey('add-energy-button'),
+            onPressed: currentCars.isEmpty
+                ? null
+                : () => _showAdd(context, ref, currentCars),
+            icon: const Icon(Icons.add),
+            label: const Text('Ajouter'),
+          ),
+          const SizedBox(width: 10),
+          FloatingActionButton.extended(
+            key: const ValueKey('new-trip-button'),
+            heroTag: 'new-trip-button',
+            onPressed: () => context.push('/trips/new'),
+            icon: const Icon(Icons.route),
+            label: const Text('Nouveau trajet'),
+          ),
+        ],
       ),
     );
   }
