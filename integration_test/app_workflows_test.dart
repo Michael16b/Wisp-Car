@@ -124,7 +124,7 @@ void main() {
       find.widgetWithText(TextFormField, 'Modèle'),
       'Megane E-Tech',
     );
-    tester.testTextInput.hide();
+    FocusManager.instance.primaryFocus?.unfocus();
     await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(find.text('Continuer'));
     await tester.pump(const Duration(milliseconds: 450));
