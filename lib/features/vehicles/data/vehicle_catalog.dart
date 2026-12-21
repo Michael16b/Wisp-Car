@@ -9,7 +9,19 @@ class VehicleCatalog {
       'https://raw.githubusercontent.com/vehiclespecs/brand-logos/main/brands.json';
   static List<VehicleModel>? _electricVehicles;
   static List<String>? _makes;
-  static List<String>? _logoBrands;
+  static Map<String, String>? _brandLogoFiles;
+
+  static String? brandLogoUrl(String brand, {Map<String, String>? logoFiles}) {
+    final normalized = normalize(brand);
+    final index = logoFiles ?? _brandLogoFiles;
+    if (index == null) return null;
+    for (final entry in index.entries) {
+      if (normalize(entry.key) == normalized) {
+        return 'https://cdn.jsdelivr.net/gh/vehiclespecs/brand-logos@main/${Uri.encodeComponent(entry.value)}';
+      }
+    }
+    return null;
+  }
 
   static String normalize(String value) => value
       .toLowerCase()
@@ -26,14 +38,25 @@ class VehicleCatalog {
       .trim();
 
   static Future<List<String>> makes({String energyType = 'all'}) async {
-    if (_makes != null) return _makes!;
+    if (_makes != null) {
+      if (_brandLogoFiles == null) {
+        try {
+          final logoBrands = await _loadLogoBrands();
+          _makes = {..._makes!, ...logoBrands.keys}.toList()
+            ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+        } catch (_) {
+          // Keep the cached catalogue; a later call can retry the logo index.
+        }
+      }
+      return _makes!;
+    }
     final results = <String>{..._fallbackMakes};
     try {
       final vehicles = await _loadElectricVehicles();
       results.addAll(vehicles.map((item) => item.make));
     } catch (_) {}
     try {
-      results.addAll(await _loadLogoBrands());
+      results.addAll((await _loadLogoBrands()).keys);
     } catch (_) {
       // EVDB and the curated fallback list keep setup useful offline.
     }
@@ -74,7 +97,11 @@ class VehicleCatalog {
       }),
     );
 
-    final knownMakes = <String>{..._fallbackMakes, ...?_makes, ...?_logoBrands};
+    final knownMakes = <String>{
+      ..._fallbackMakes,
+      ...?_makes,
+      ...?_brandLogoFiles?.keys,
+    };
     final isKnownMake = knownMakes.any((make) {
       final normalized = normalize(make);
       return normalized == term ||
@@ -190,8 +217,8 @@ class VehicleCatalog {
     }
   }
 
-  static Future<List<String>> _loadLogoBrands() async {
-    if (_logoBrands != null) return _logoBrands!;
+  static Future<Map<String, String>> _loadLogoBrands() async {
+    if (_brandLogoFiles != null) return _brandLogoFiles!;
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final request = await client.getUrl(Uri.parse(_brandLogoIndexUrl));
@@ -206,13 +233,15 @@ class VehicleCatalog {
       final payload =
           jsonDecode(await response.transform(utf8.decoder).join())
               as Map<String, dynamic>;
-      _logoBrands = payload.keys.toList()
-        ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      return _logoBrands!;
+      _brandLogoFiles = parseLogoIndex(payload);
+      return _brandLogoFiles!;
     } finally {
       client.close(force: true);
     }
   }
+
+  static Map<String, String> parseLogoIndex(Map<String, dynamic> payload) =>
+      payload.map((brand, file) => MapEntry(brand, file as String));
 
   static const _fallbackMakes = <String>{
     'Abarth',

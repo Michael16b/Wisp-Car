@@ -27,6 +27,22 @@ void main() {
     expect(VehicleCatalog.normalize('ë-C3'), VehicleCatalog.normalize('e-C3'));
   });
 
+  test('uses the exact logo file and format from the catalogue index', () {
+    final index = VehicleCatalog.parseLogoIndex({
+      'Citroen': 'citroen-logo.svg',
+      'Ford': 'ford-logo.png',
+    });
+
+    expect(
+      VehicleCatalog.brandLogoUrl('Citroën', logoFiles: index),
+      'https://cdn.jsdelivr.net/gh/vehiclespecs/brand-logos@main/citroen-logo.svg',
+    );
+    expect(
+      VehicleCatalog.brandLogoUrl('Ford', logoFiles: index),
+      'https://cdn.jsdelivr.net/gh/vehiclespecs/brand-logos@main/ford-logo.png',
+    );
+  });
+
   test(
     'finds the Citroën ë-C3 directly when the live catalogue omits it',
     () async {

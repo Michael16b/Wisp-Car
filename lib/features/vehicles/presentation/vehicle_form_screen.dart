@@ -1688,8 +1688,13 @@ class _BrandLogo extends StatelessWidget {
       'zenvo',
       'zotye',
     };
-    final extension = pngLogos.contains(slug) ? 'png' : 'svg';
+    final indexedImageUrl = VehicleCatalog.brandLogoUrl(brand);
+    final extension =
+        indexedImageUrl?.endsWith('.png') == true || pngLogos.contains(slug)
+        ? 'png'
+        : 'svg';
     final imageUrl =
+        indexedImageUrl ??
         'https://cdn.jsdelivr.net/gh/vehiclespecs/brand-logos@main/$slug-logo.$extension';
     final fallback = Center(
       child: Text(
