@@ -21,6 +21,7 @@ import '../features/vehicles/presentation/sketchfab_connect_screen.dart';
 import '../features/vehicles/presentation/vehicles_providers.dart';
 import '../features/mileage/presentation/mileage_settings_screen.dart';
 import '../features/loyalty/presentation/loyalty_cards_screen.dart';
+import '../features/planning/presentation/planning_screen.dart';
 
 final appRouter = GoRouter(
   initialLocation: '/',
@@ -108,6 +109,14 @@ final appRouter = GoRouter(
         StatefulShellBranch(
           routes: [
             GoRoute(
+              path: '/planning',
+              builder: (context, state) => const PlanningScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
               path: '/statistics',
               builder: (context, state) => const StatisticsScreen(),
             ),
@@ -141,6 +150,11 @@ class WispNavigationShell extends ConsumerWidget {
       icon: Icon(Icons.route_outlined),
       selectedIcon: Icon(Icons.route),
       label: 'Trajets',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.calendar_month_outlined),
+      selectedIcon: Icon(Icons.calendar_month_rounded),
+      label: 'Planning',
     ),
     NavigationDestination(
       icon: Icon(Icons.insights_outlined),
