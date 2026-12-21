@@ -1151,16 +1151,9 @@ class _EnergyFormState extends State<_EnergyForm> {
         ),
       ),
     );
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    name.dispose();
-    address.dispose();
-    price.dispose();
-    loyaltyRate.dispose();
-    dailyCap.dispose();
-    for (final profile in profiles) {
-      profile.power.dispose();
-      profile.price.dispose();
-    }
+    // The modal future can resolve before the bottom-sheet reverse animation
+    // has removed its TextFields. Keep their controllers alive until the
+    // route's builder is released instead of disposing them on a timer.
     return created;
   }
 
