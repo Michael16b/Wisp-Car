@@ -173,6 +173,27 @@ void main() {
   });
 
   test(
+    'stores every connector type configured for a charging station',
+    () async {
+      final database = AppDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+
+      await database
+          .into(database.stations)
+          .insert(
+            StationsCompanion.insert(
+              id: 'home-station',
+              name: 'Borne maison',
+              stationType: const Value('Type 2, CCS Combo 2'),
+            ),
+          );
+
+      final station = await database.select(database.stations).getSingle();
+      expect(station.stationType, 'Type 2, CCS Combo 2');
+    },
+  );
+
+  test(
     'stores per-vehicle settings and route type on recorded trips',
     () async {
       final database = AppDatabase(NativeDatabase.memory());

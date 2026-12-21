@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 20314)
+Total output lines: 1995
+
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
@@ -16,6 +19,15 @@ import '../../loyalty/presentation/loyalty_providers.dart';
 import '../domain/station_loyalty_calculator.dart';
 import '../data/open_charge_map_service.dart';
 import 'energy_providers.dart';
+
+const _stationConnectorTypes = [
+  'Type 2',
+  'CCS Combo 2',
+  'CHAdeMO',
+  'Type 1',
+  'Prise domestique',
+  'NACS / Tesla',
+];
 
 class EnergyScreen extends ConsumerWidget {
   const EnergyScreen({super.key});
@@ -666,6 +678,7 @@ class _EnergyFormState extends State<_EnergyForm> {
                             subtitle: Text(
                               [
                                 station.address,
+                                station.stationType,
                                 if (rules.priceEuroPerKwh > 0)
                                   '${rules.priceEuroPerKwh.toStringAsFixed(2)} €/kWh',
                                 if (rules.loyaltyEuroPerKwh > 0)
@@ -881,6 +894,7 @@ class _EnergyFormState extends State<_EnergyForm> {
     final loyaltyRate = TextEditingController();
     final dailyCap = TextEditingController();
     final profiles = <_StationProfileDraft>[_StationProfileDraft()];
+    final connectorTypes = <String>{};
     String? programId;
     DateTime? validUntil;
     Station? created;
@@ -957,12 +971,21 @@ class _EnergyFormState extends State<_EnergyForm> {
                           labelText: 'Nom / réseau de la borne',
                         ),
                       ),
-                      TextField(
-                        controller: address,
-                        decoration: const InputDecoration(
-                          labelText: 'Adresse (facultative)',
+     …314 tokens truncated…   key: ValueKey('station-connector-$connector'),
+                                  label: Text(connector),
+                                  selected: connectorTypes.contains(connector),
+                                  onSelected: (selected) => setDialogState(() {
+                                    if (selected) {
+                                      connectorTypes.add(connector);
+                                    } else {
+                                      connectorTypes.remove(connector);
+                                    }
+                                  }),
+                                ),
+                              )
+                              .toList(),
                         ),
-                      ),
+                      ],
                       if (_electric)
                         TextField(
                           controller: price,
@@ -1169,6 +1192,11 @@ class _EnergyFormState extends State<_EnergyForm> {
                               StationsCompanion.insert(
                                 id: id,
                                 name: name.text.trim(),
+                                stationType: Value(
+                                  connectorTypes.isEmpty
+                                      ? null
+                                      : connectorTypes.join(', '),
+                                ),
                                 address: Value(
                                   address.text.trim().isEmpty
                                       ? null
@@ -1183,10 +1211,12 @@ class _EnergyFormState extends State<_EnergyForm> {
                           address: address.text.trim().isEmpty
                               ? null
                               : address.text.trim(),
+                          stationType: connectorTypes.isEmpty
+                              ? null
+                              : connectorTypes.join(', '),
                           operatorId: null,
                           latitude: null,
                           longitude: null,
-                          stationType: null,
                           energyTypes: '',
                           notes: rules.encode(),
                           createdAt: DateTime.now(),
@@ -1437,6 +1467,17 @@ class _EnergyFormState extends State<_EnergyForm> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      if (selected?.stationType?.isNotEmpty == true)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 4, left: 12),
+                            child: Text(
+                              'Prises : ${selected!.stationType}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                        ),
                       if (rules.profiles.isNotEmpty)
                         DropdownButtonFormField<int>(
                           key: ValueKey(
