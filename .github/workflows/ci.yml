@@ -64,9 +64,9 @@ jobs:
       - run: dart format lib test
       - run: git diff --exit-code
       - run: flutter analyze
-      - run: flutter test --coverage
+      - run: flutter test --coverage --concurrency=1
       - name: Generate README screenshots
-        run: flutter test test/screenshots/app_screenshots_test.dart
+        run: flutter test test/screenshots/app_screenshots_test.dart --concurrency=1
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
