@@ -124,6 +124,8 @@ void main() {
       find.widgetWithText(TextFormField, 'Modèle'),
       'Megane E-Tech',
     );
+    await tester.testTextInput.hide();
+    await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(find.text('Continuer'));
     await tester.pump(const Duration(milliseconds: 450));
     await _scrollTileIntoTapArea(tester, 'LOA, loyer et kilométrage');
