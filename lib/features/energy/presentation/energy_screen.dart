@@ -481,6 +481,7 @@ class _EnergyFormState extends State<_EnergyForm> {
   int _profileIndex = 0;
   bool _electric = true;
   bool _applyLoyalty = false;
+  bool _loyaltyWasEdited = false;
   bool _saving = false;
   bool _priceWasEdited = false;
   @override
@@ -516,6 +517,7 @@ class _EnergyFormState extends State<_EnergyForm> {
       _profileIndex = 0;
       _loyaltyProgramId = rules.programId;
       _applyLoyalty = rules.programId != null && rules.loyaltyEuroPerKwh > 0;
+      _loyaltyWasEdited = false;
       _priceWasEdited = false;
       final price = rules.profiles.isNotEmpty
           ? rules.profiles.first.priceEuroPerKwh
@@ -528,6 +530,50 @@ class _EnergyFormState extends State<_EnergyForm> {
         _priceWasEdited = false;
       }
     });
+    _refreshAutomaticLoyalty(station);
+  }
+
+  double _automaticLoyaltyValue(Station? station, double chargedKwh) {
+    final rules = _rules(station);
+    if (station == null || rules.loyaltyEuroPerKwh <= 0) return 0;
+    final now = DateTime.now();
+    final sessions =
+        widget.ref.read(chargingSessionsProvider).valueOrNull ??
+        const <ChargingSession>[];
+    final todayKwh = sessions
+        .where(
+          (item) =>
+              item.stationId == station.id &&
+              item.sessionDate.year == now.year &&
+              item.sessionDate.month == now.month &&
+              item.sessionDate.day == now.day,
+        )
+        .fold<double>(0, (sum, item) => sum + (item.energyWh ?? 0) / 1000);
+    return StationLoyaltyCalculator.rewardEuro(
+      chargedKwh: chargedKwh,
+      alreadyChargedTodayKwh: todayKwh,
+      euroPerKwh: rules.loyaltyEuroPerKwh,
+      dailyCapKwh: rules.dailyCapKwh,
+      validUntil: rules.validUntil,
+      now: now,
+    );
+  }
+
+  void _refreshAutomaticLoyalty([Station? station]) {
+    if (!_electric || !_applyLoyalty || _loyaltyWasEdited) return;
+    final selectedStation =
+        station ??
+        (widget.ref.read(stationsProvider).valueOrNull ?? const <Station>[])
+            .where((item) => item.id == _stationId)
+            .firstOrNull;
+    final units =
+        widget.ref.read(trackingUnitsProvider).valueOrNull ??
+        const TrackingUnits();
+    final amount = _automaticLoyaltyValue(
+      selectedStation,
+      _quantityValue(units),
+    );
+    _loyalty.text = amount > 0 ? amount.toStringAsFixed(2) : '';
   }
 
   Future<void> _chooseStation(List<Station> stations) async {
@@ -1307,34 +1353,13 @@ class _EnergyFormState extends State<_EnergyForm> {
         : (_electric && effectiveStationPrice > 0
               ? (qty * effectiveStationPrice * 100).round()
               : 0);
-    var loyaltyValue = _stationId != null && !_applyLoyalty
+    final loyaltyValue = _stationId == null
+        ? _number(_loyalty.text)
+        : !_applyLoyalty
         ? 0.0
-        : _number(_loyalty.text);
-    if (_electric &&
-        _applyLoyalty &&
-        _loyalty.text.trim().isEmpty &&
-        stationRules.loyaltyEuroPerKwh > 0) {
-      final sessions =
-          widget.ref.read(chargingSessionsProvider).valueOrNull ??
-          const <ChargingSession>[];
-      final todayKwh = sessions
-          .where(
-            (item) =>
-                item.stationId == _stationId &&
-                item.sessionDate.year == now.year &&
-                item.sessionDate.month == now.month &&
-                item.sessionDate.day == now.day,
-          )
-          .fold<double>(0, (sum, item) => sum + (item.energyWh ?? 0) / 1000);
-      loyaltyValue = StationLoyaltyCalculator.rewardEuro(
-        chargedKwh: qty,
-        alreadyChargedTodayKwh: todayKwh,
-        euroPerKwh: stationRules.loyaltyEuroPerKwh,
-        dailyCapKwh: stationRules.dailyCapKwh,
-        validUntil: stationRules.validUntil,
-        now: now,
-      );
-    }
+        : _loyaltyWasEdited
+        ? _number(_loyalty.text)
+        : _automaticLoyaltyValue(station, qty);
     final loyaltyCents = (loyaltyValue * 100).round();
     final batteryEnd = _number(_batteryPercent.text);
     final id = 'energy-${now.microsecondsSinceEpoch}';
@@ -1595,6 +1620,7 @@ class _EnergyFormState extends State<_EnergyForm> {
                     2,
                   );
                 }
+                _refreshAutomaticLoyalty(station);
                 setState(() {});
               },
             ),
@@ -1624,14 +1650,16 @@ class _EnergyFormState extends State<_EnergyForm> {
             TextFormField(
               controller: _loyalty,
               decoration: const InputDecoration(
-                labelText: 'Valeur de la cagnotte gagnée (€)',
+                labelText: 'Valeur de la cagnotte (€)',
                 helperText:
-                    'Facultatif · indiquez la valeur réellement créditée.',
+                    'Calculée depuis le barème de la borne. Modifiez-la si le montant crédité diffère.',
               ),
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => setState(() {
+                _loyaltyWasEdited = true;
+              }),
             ),
             if (_electric && _stationId != null) ...[
               CheckboxListTile.adaptive(
@@ -1647,7 +1675,14 @@ class _EnergyFormState extends State<_EnergyForm> {
                 value: _applyLoyalty,
                 onChanged: _loyaltyProgramId == null
                     ? null
-                    : (value) => setState(() => _applyLoyalty = value ?? false),
+                    : (value) {
+                        setState(() => _applyLoyalty = value ?? false);
+                        if (_applyLoyalty) {
+                          _refreshAutomaticLoyalty();
+                        } else if (!_loyaltyWasEdited) {
+                          _loyalty.clear();
+                        }
+                      },
               ),
             ],
             if (_electric) ...[
