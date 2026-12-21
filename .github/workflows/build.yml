@@ -37,7 +37,7 @@ jobs:
       - name: Verify the Android installer
         run: test -s build/app/outputs/flutter-apk/Wisp-Car-Android.apk
       - name: Upload Android APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wisp-car-android-apk
           path: build/app/outputs/flutter-apk/Wisp-Car-Android.apk
@@ -58,7 +58,7 @@ jobs:
       - run: flutter build ios --release --no-codesign --dart-define=SKETCHFAB_CLIENT_ID=${{ vars.SKETCHFAB_CLIENT_ID }} --dart-define=SKETCHFAB_REDIRECT_URI=${{ vars.SKETCHFAB_REDIRECT_URI }}
       - run: cd build/ios/iphoneos && zip -r ../../../wisp-car-ios-unsigned.zip Runner.app
       - name: Upload iOS archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wisp-car-ios-unsigned
           path: wisp-car-ios-unsigned.zip
@@ -78,7 +78,7 @@ jobs:
       - run: flutter build macos --release --dart-define=SKETCHFAB_CLIENT_ID=${{ vars.SKETCHFAB_CLIENT_ID }} --dart-define=SKETCHFAB_REDIRECT_URI=${{ vars.SKETCHFAB_REDIRECT_URI }}
       - run: ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/wisp_car.app wisp-car-macos.zip
       - name: Upload macOS archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wisp-car-macos
           path: wisp-car-macos.zip
@@ -105,7 +105,7 @@ jobs:
         shell: pwsh
         run: if (-not (Test-Path dist/Wisp-Car-Setup.exe)) { throw "Windows installer was not created" }
       - name: Upload Windows installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wisp-car-windows
           path: dist/Wisp-Car-Setup.exe
@@ -127,7 +127,7 @@ jobs:
       - run: flutter build linux --release --dart-define=SKETCHFAB_CLIENT_ID=${{ vars.SKETCHFAB_CLIENT_ID }} --dart-define=SKETCHFAB_REDIRECT_URI=${{ vars.SKETCHFAB_REDIRECT_URI }}
       - run: tar -C build/linux/x64/release/bundle -czf wisp-car-linux.tar.gz .
       - name: Upload Linux archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wisp-car-linux
           path: wisp-car-linux.tar.gz
@@ -146,7 +146,7 @@ jobs:
       - run: flutter pub get
       - run: flutter test test/screenshots/app_screenshots_test.dart
       - name: Upload screenshots
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wisp-car-screenshots
           path: build/screenshots

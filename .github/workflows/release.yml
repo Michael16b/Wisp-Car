@@ -25,7 +25,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build apk --release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wisp-car-android
           path: build/app/outputs/flutter-apk/app-release.apk
@@ -43,7 +43,7 @@ jobs:
       - run: flutter pub get
       - run: flutter build ios --release --no-codesign
       - run: cd build/ios/iphoneos && zip -r ../../../wisp-car-ios-unsigned.zip Runner.app
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wisp-car-ios
           path: wisp-car-ios-unsigned.zip
@@ -61,7 +61,7 @@ jobs:
       - run: flutter pub get
       - run: flutter build macos --release
       - run: ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/wisp_car.app wisp-car-macos.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wisp-car-macos
           path: wisp-car-macos.zip
@@ -86,7 +86,7 @@ jobs:
       - name: Verify Windows installer
         shell: pwsh
         run: if (-not (Test-Path dist/Wisp-Car-Setup.exe)) { throw "Windows installer was not created" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wisp-car-windows
           path: dist/Wisp-Car-Setup.exe
@@ -106,7 +106,7 @@ jobs:
       - run: flutter pub get
       - run: flutter build linux --release
       - run: tar -C build/linux/x64/release/bundle -czf wisp-car-linux.tar.gz .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wisp-car-linux
           path: wisp-car-linux.tar.gz
