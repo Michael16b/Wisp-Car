@@ -237,8 +237,8 @@ void main() {
       find.widgetWithText(TextFormField, 'Distance aller (km)'),
       '60',
     );
-    await tester.ensureVisible(find.text('Enregistrer le trajet'));
-    await tester.tap(find.text('Enregistrer le trajet'));
+    await tester.ensureVisible(find.text('Mettre à jour'));
+    await tester.tap(find.text('Mettre à jour'));
     await tester.pump(const Duration(milliseconds: 450));
     final editedTrip = (await TripRepository(database).watchAll().first).single;
     expect(editedTrip.distanceMeters, 60000);
