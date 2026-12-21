@@ -397,11 +397,17 @@ Future<void> _scrollTileIntoTapArea(
     of: tile,
     matching: find.byType(Scrollable),
   );
+  final activeScaffold = find
+      .ancestor(
+        of: find.byType(AppBar).last,
+        matching: find.byType(Scaffold),
+      )
+      .first;
   final scrollable = tileScrollables.evaluate().isNotEmpty
       ? tileScrollables.first
       : find
             .descendant(
-              of: find.byType(Scaffold).last,
+              of: activeScaffold,
               matching: find.byType(Scrollable),
             )
             .first;
