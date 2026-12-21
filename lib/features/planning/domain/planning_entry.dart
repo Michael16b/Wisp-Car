@@ -9,6 +9,8 @@ class PlannedTrip {
     this.destination = '',
     this.roadType = 'road',
     this.fuelConsumptionLPer100Km = 7,
+    this.recurrence = 'none',
+    this.recurrenceUntil,
   });
 
   final String id;
@@ -20,6 +22,8 @@ class PlannedTrip {
   final String destination;
   final String roadType;
   final double fuelConsumptionLPer100Km;
+  final String recurrence;
+  final DateTime? recurrenceUntil;
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -31,6 +35,8 @@ class PlannedTrip {
     'destination': destination,
     'roadType': roadType,
     'fuelConsumptionLPer100Km': fuelConsumptionLPer100Km,
+    'recurrence': recurrence,
+    'recurrenceUntil': recurrenceUntil?.toIso8601String(),
   };
 
   factory PlannedTrip.fromJson(Map value) => PlannedTrip(
@@ -44,6 +50,57 @@ class PlannedTrip {
     roadType: value['roadType'] as String? ?? 'road',
     fuelConsumptionLPer100Km:
         (value['fuelConsumptionLPer100Km'] as num?)?.toDouble() ?? 7,
+    recurrence: value['recurrence'] as String? ?? 'none',
+    recurrenceUntil: value['recurrenceUntil'] is String
+        ? DateTime.tryParse(value['recurrenceUntil'] as String)
+        : null,
+  );
+}
+
+List<PlannedTrip> expandPlannedTripRecurrence(PlannedTrip trip) {
+  if (trip.recurrence == 'none' || trip.recurrenceUntil == null) {
+    return [trip];
+  }
+  final until = DateTime(
+    trip.recurrenceUntil!.year,
+    trip.recurrenceUntil!.month,
+    trip.recurrenceUntil!.day,
+  );
+  final result = <PlannedTrip>[];
+  var date = DateTime(trip.date.year, trip.date.month, trip.date.day);
+  for (var index = 0; !date.isAfter(until) && index < 400; index++) {
+    result.add(
+      PlannedTrip(
+        id: index == 0 ? trip.id : '${trip.id}-$index',
+        vehicleId: trip.vehicleId,
+        date: date,
+        distanceMeters: trip.distanceMeters,
+        professional: trip.professional,
+        departure: trip.departure,
+        destination: trip.destination,
+        roadType: trip.roadType,
+        fuelConsumptionLPer100Km: trip.fuelConsumptionLPer100Km,
+        recurrence: trip.recurrence,
+        recurrenceUntil: until,
+      ),
+    );
+    date = switch (trip.recurrence) {
+      'daily' => trip.date.add(Duration(days: index + 1)),
+      'weekly' => trip.date.add(Duration(days: 7 * (index + 1))),
+      'monthly' => _dateInCalendarMonth(trip.date, index + 1),
+      _ => until.add(const Duration(days: 1)),
+    };
+  }
+  return result;
+}
+
+DateTime _dateInCalendarMonth(DateTime anchor, int monthOffset) {
+  final nextMonth = DateTime(anchor.year, anchor.month + monthOffset);
+  final lastDay = DateTime(nextMonth.year, nextMonth.month + 1, 0).day;
+  return DateTime(
+    nextMonth.year,
+    nextMonth.month,
+    anchor.day.clamp(1, lastDay).toInt(),
   );
 }
 

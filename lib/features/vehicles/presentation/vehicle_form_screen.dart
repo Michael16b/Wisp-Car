@@ -51,6 +51,11 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
   late final TextEditingController _brandSearch;
   late final TextEditingController _previousKm;
   late final TextEditingController _companyRate;
+  final List<_VehicleMileageTierDraft> _mileageTiers = [
+    _VehicleMileageTierDraft(limit: '5000', rate: '0,60'),
+    _VehicleMileageTierDraft(limit: '20000', rate: '0,35'),
+    _VehicleMileageTierDraft(limit: '', rate: '0,25'),
+  ];
   late final TextEditingController _leaseRent;
   late final TextEditingController _leaseLimitKm;
   late final TextEditingController _leasePenaltyRate;
@@ -170,11 +175,29 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
       setState(() {
         _professionalUse = preferences['professionalUse'] == true;
         final scale = preferences['scale'] as String?;
-        if (scale == 'company' || scale == 'fiscal') _mileageScale = scale!;
+        if (scale == 'company' || scale == 'fiscal' || scale == 'custom') {
+          _mileageScale = scale!;
+        }
         _previousKm.text =
             (preferences['previousAnnualKm'] as num?)?.round().toString() ?? '';
         final rate = (preferences['companyRateEuroPerKm'] as num?)?.toDouble();
         if (rate != null) _companyRate.text = rate.toStringAsFixed(2);
+        final savedTiers = preferences['customTiers'];
+        if (savedTiers is List && savedTiers.isNotEmpty) {
+          for (final tier in _mileageTiers) {
+            tier.dispose();
+          }
+          _mileageTiers
+            ..clear()
+            ..addAll(
+              savedTiers.whereType<Map>().map(
+                (tier) => _VehicleMileageTierDraft(
+                  limit: '${tier['upperKm'] ?? ''}',
+                  rate: '${tier['rateEuroPerKm'] ?? 0.6}'.replaceAll('.', ','),
+                ),
+              ),
+            );
+        }
         _resetMileageEachYear =
             preferences['resetEachFiscalYear'] as bool? ?? true;
         _electricUplift = preferences['electricUplift'] as bool? ?? true;
@@ -208,6 +231,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
       _leaseRent,
       _leaseLimitKm,
       _leasePenaltyRate,
+      ..._mileageTiers.expand((tier) => [tier.limit, tier.rate]),
     ]) {
       controller.dispose();
     }
@@ -425,6 +449,15 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
           'electricUplift': _electricUplift,
           'companyRateEuroPerKm':
               double.tryParse(_companyRate.text.replaceComma()) ?? .6,
+          'customTiers': _mileageTiers
+              .map(
+                (tier) => {
+                  'upperKm': int.tryParse(tier.limit.text.trim()),
+                  'rateEuroPerKm':
+                      double.tryParse(tier.rate.text.replaceComma()) ?? 0,
+                },
+              )
+              .toList(),
           'source': 'fiscal-2026',
         }),
       );
@@ -583,6 +616,22 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
     }
 
     if (mounted) context.pop();
+  }
+
+  void _addMileageTier() {
+    setState(() {
+      final unlimitedTier = _mileageTiers.removeLast();
+      final lastFiniteLimit = _mileageTiers.isEmpty
+          ? 0
+          : int.tryParse(_mileageTiers.last.limit.text.trim()) ?? 0;
+      _mileageTiers.add(
+        _VehicleMileageTierDraft(
+          limit: '${lastFiniteLimit + 5000}',
+          rate: '0,30',
+        ),
+      );
+      _mileageTiers.add(unlimitedTier);
+    });
   }
 
   @override
@@ -1160,6 +1209,10 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                               value: 'company',
                               label: Text('Entreprise'),
                             ),
+                            ButtonSegment(
+                              value: 'custom',
+                              label: Text('Mes tranches'),
+                            ),
                           ],
                           selected: {_mileageScale},
                           onSelectionChanged: (values) =>
@@ -1175,6 +1228,104 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                             decoration: const InputDecoration(
                               labelText: 'Taux entreprise (€/km)',
                             ),
+                          ),
+                        ],
+                        if (_mileageScale == 'custom') ...[
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Barème progressif personnalisé',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          const Text(
+                            'Chaque taux ne s’applique qu’aux kilomètres de sa tranche.',
+                          ),
+                          const SizedBox(height: 8),
+                          ..._mileageTiers.asMap().entries.map(
+                            (entry) => Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: TextFormField(
+                                      controller: entry.value.limit,
+                                      keyboardType: TextInputType.number,
+                                      validator: (value) {
+                                        final raw = value?.trim() ?? '';
+                                        if (raw.isEmpty &&
+                                            entry.key ==
+                                                _mileageTiers.length - 1) {
+                                          return null;
+                                        }
+                                        final limit = int.tryParse(raw);
+                                        if (limit == null || limit <= 0) {
+                                          return 'Limite invalide';
+                                        }
+                                        if (entry.key > 0) {
+                                          final previous = int.tryParse(
+                                            _mileageTiers[entry.key - 1]
+                                                .limit
+                                                .text
+                                                .trim(),
+                                          );
+                                          if (previous != null &&
+                                              limit <= previous) {
+                                            return 'Doit dépasser la tranche précédente';
+                                          }
+                                        }
+                                        return null;
+                                      },
+                                      decoration: InputDecoration(
+                                        labelText:
+                                            entry.key ==
+                                                _mileageTiers.length - 1
+                                            ? 'Jusqu’à km · vide = sans limite'
+                                            : 'Limite de tranche (km)',
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  SizedBox(
+                                    width: 110,
+                                    child: TextFormField(
+                                      controller: entry.value.rate,
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(
+                                            decimal: true,
+                                          ),
+                                      validator: (value) {
+                                        final rate = double.tryParse(
+                                          (value ?? '').replaceComma(),
+                                        );
+                                        return rate == null || rate < 0
+                                            ? 'Taux invalide'
+                                            : null;
+                                      },
+                                      decoration: const InputDecoration(
+                                        labelText: '€/km',
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Supprimer la tranche',
+                                    onPressed: _mileageTiers.length <= 1
+                                        ? null
+                                        : () => setState(() {
+                                            _mileageTiers
+                                                .removeAt(entry.key)
+                                                .dispose();
+                                          }),
+                                    icon: const Icon(
+                                      Icons.remove_circle_outline_rounded,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: _addMileageTier,
+                            icon: const Icon(Icons.add_rounded),
+                            label: const Text('Ajouter une tranche'),
                           ),
                         ],
                         const SizedBox(height: 14),
@@ -1568,6 +1719,20 @@ class _BrandLogo extends StatelessWidget {
               errorBuilder: (_, _, _) => fallback,
             ),
     );
+  }
+}
+
+class _VehicleMileageTierDraft {
+  _VehicleMileageTierDraft({String limit = '', String rate = '0,60'})
+    : limit = TextEditingController(text: limit),
+      rate = TextEditingController(text: rate);
+
+  final TextEditingController limit;
+  final TextEditingController rate;
+
+  void dispose() {
+    limit.dispose();
+    rate.dispose();
   }
 }
 

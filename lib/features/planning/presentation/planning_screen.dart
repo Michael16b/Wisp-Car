@@ -89,7 +89,9 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       ),
     );
     if (trip == null) return;
-    final next = [..._planned, trip]..sort((a, b) => a.date.compareTo(b.date));
+    final occurrences = expandPlannedTripRecurrence(trip);
+    final next = [..._planned, ...occurrences]
+      ..sort((a, b) => a.date.compareTo(b.date));
     await ref.read(planningRepositoryProvider).savePlannedTrips(next);
     setState(() {
       _planned = next;
@@ -562,7 +564,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
         ),
         title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
-          '${vehicle?.name ?? 'Véhicule'} · ${trip.professional ? 'Pro' : 'Perso'} · IK ${_money(ikCents)} · énergie ${_money(energyCents)}${unavailable ? '\nIndisponible : garage planifié' : ''}',
+          '${vehicle?.name ?? 'Véhicule'} · ${trip.professional ? 'Pro' : 'Perso'}${trip.recurrence == 'none' ? '' : ' · ${_recurrenceLabel(trip.recurrence)}'} · IK ${_money(ikCents)} · énergie ${_money(energyCents)}${unavailable ? '\nIndisponible : garage planifié' : ''}',
         ),
         isThreeLine: unavailable,
         trailing: IconButton(
@@ -573,6 +575,13 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       ),
     );
   }
+
+  String _recurrenceLabel(String recurrence) => switch (recurrence) {
+    'daily' => 'Quotidien',
+    'weekly' => 'Hebdomadaire',
+    'monthly' => 'Mensuel',
+    _ => '',
+  };
 
   Widget _garageCard(GarageStop stop, Vehicle? vehicle) => Card(
     color: Theme.of(context).colorScheme.errorContainer.withValues(alpha: .45),
@@ -664,8 +673,14 @@ class _PlannedTripSheetState extends State<_PlannedTripSheet> {
   final _departure = TextEditingController();
   final _destination = TextEditingController();
   late DateTime _date = widget.initialDate;
+  late DateTime _repeatUntil = DateTime(
+    widget.initialDate.year,
+    widget.initialDate.month + 2,
+    widget.initialDate.day,
+  );
   late String _vehicleId = widget.vehicles.first.id;
   String _roadType = 'road';
+  String _recurrence = 'none';
   bool _professional = true;
   double _fuelConsumption = 7;
 
@@ -714,13 +729,72 @@ class _PlannedTripSheetState extends State<_PlannedTripSheet> {
                   firstDate: DateTime(DateTime.now().year - 1),
                   lastDate: DateTime(DateTime.now().year + 10),
                 );
-                if (date != null) setState(() => _date = date);
+                if (date != null) {
+                  setState(() {
+                    _date = date;
+                    if (_repeatUntil.isBefore(date)) {
+                      _repeatUntil = DateTime(
+                        date.year,
+                        date.month + 2,
+                        date.day,
+                      );
+                    }
+                  });
+                }
               },
               icon: const Icon(Icons.calendar_month_rounded),
               label: Text(
                 DateFormat('EEEE d MMMM yyyy', 'fr_FR').format(_date),
               ),
             ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              key: const ValueKey('planned-trip-recurrence'),
+              initialValue: _recurrence,
+              decoration: const InputDecoration(
+                labelText: 'Répétition',
+                prefixIcon: Icon(Icons.repeat_rounded),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'none', child: Text('Aucune')),
+                DropdownMenuItem(value: 'daily', child: Text('Chaque jour')),
+                DropdownMenuItem(
+                  value: 'weekly',
+                  child: Text('Chaque semaine'),
+                ),
+                DropdownMenuItem(value: 'monthly', child: Text('Chaque mois')),
+              ],
+              onChanged: (value) =>
+                  setState(() => _recurrence = value ?? 'none'),
+            ),
+            if (_recurrence != 'none') ...[
+              const SizedBox(height: 6),
+              OutlinedButton.icon(
+                key: const ValueKey('planned-trip-repeat-until'),
+                onPressed: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: _repeatUntil.isBefore(_date)
+                        ? _date
+                        : _repeatUntil,
+                    firstDate: _date,
+                    lastDate: DateTime(_date.year + 5),
+                  );
+                  if (picked != null) {
+                    setState(() => _repeatUntil = picked);
+                  }
+                },
+                icon: const Icon(Icons.event_repeat_rounded),
+                label: Text(
+                  'Répéter jusqu’au ${DateFormat('d MMM yyyy', 'fr_FR').format(_repeatUntil)}',
+                ),
+              ),
+              Text(
+                'Les occurrences apparaîtront dans le calendrier et les prévisions.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            const SizedBox(height: 8),
             DropdownButtonFormField<String>(
               initialValue: _vehicleId,
               decoration: const InputDecoration(labelText: 'Véhicule'),
@@ -828,6 +902,10 @@ class _PlannedTripSheetState extends State<_PlannedTripSheet> {
                           destination: _destination.text.trim(),
                           roadType: _roadType,
                           fuelConsumptionLPer100Km: _fuelConsumption,
+                          recurrence: _recurrence,
+                          recurrenceUntil: _recurrence == 'none'
+                              ? null
+                              : _repeatUntil,
                         ),
                       ),
                 icon: const Icon(Icons.event_available_rounded),

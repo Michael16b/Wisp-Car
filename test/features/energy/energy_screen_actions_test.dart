@@ -8,7 +8,7 @@ import 'package:wisp_car/core/database/repositories.dart';
 import 'package:wisp_car/features/energy/presentation/energy_screen.dart';
 
 void main() {
-  testWidgets('energy and trip actions are aligned at the bottom', (
+  testWidgets('one animated action button reveals energy and trip choices', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 1600);
@@ -35,18 +35,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
 
-    final energyButton = find.byKey(const ValueKey('add-energy-button'));
-    final tripButton = find.byKey(const ValueKey('new-trip-button'));
-    expect(energyButton, findsOneWidget);
-    expect(tripButton, findsOneWidget);
-    expect(
-      (tester.getCenter(energyButton).dy - tester.getCenter(tripButton).dy)
-          .abs(),
-      lessThan(1),
-    );
+    final menuButton = find.byKey(const ValueKey('add-actions-menu'));
+    expect(menuButton, findsOneWidget);
+    expect(find.byKey(const ValueKey('add-energy-button')), findsNothing);
+    expect(find.byKey(const ValueKey('new-trip-button')), findsNothing);
 
+    await tester.tap(menuButton);
+    await tester.pumpAndSettle();
+    final energyButton = find.byKey(const ValueKey('add-energy-button'));
+    expect(energyButton, findsOneWidget);
+    expect(find.byKey(const ValueKey('new-trip-button')), findsOneWidget);
+    await tester.ensureVisible(energyButton);
     await tester.tap(energyButton);
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Ajouter une recharge'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));

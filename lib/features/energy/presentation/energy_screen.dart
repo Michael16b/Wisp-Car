@@ -341,26 +341,11 @@ class EnergyScreen extends ConsumerWidget {
           },
         ),
       ),
-      floatingActionButton: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FilledButton.tonalIcon(
-            key: const ValueKey('add-energy-button'),
-            onPressed: currentCars.isEmpty
-                ? null
-                : () => _showAdd(context, ref, currentCars),
-            icon: const Icon(Icons.add),
-            label: const Text('Ajouter'),
-          ),
-          const SizedBox(width: 10),
-          FloatingActionButton.extended(
-            key: const ValueKey('new-trip-button'),
-            heroTag: 'new-trip-button',
-            onPressed: () => context.push('/trips/new'),
-            icon: const Icon(Icons.route),
-            label: const Text('Nouveau trajet'),
-          ),
-        ],
+      floatingActionButton: _EnergyActionDial(
+        onEnergy: currentCars.isEmpty
+            ? null
+            : () => _showAdd(context, ref, currentCars),
+        onTrip: () => context.push('/trips/new'),
       ),
     );
   }
@@ -377,6 +362,73 @@ class EnergyScreen extends ConsumerWidget {
       builder: (context) => _EnergyForm(cars: cars, ref: ref),
     );
   }
+}
+
+class _EnergyActionDial extends StatefulWidget {
+  const _EnergyActionDial({required this.onEnergy, required this.onTrip});
+
+  final VoidCallback? onEnergy;
+  final VoidCallback onTrip;
+
+  @override
+  State<_EnergyActionDial> createState() => _EnergyActionDialState();
+}
+
+class _EnergyActionDialState extends State<_EnergyActionDial> {
+  bool _expanded = false;
+
+  void _select(VoidCallback? action) {
+    setState(() => _expanded = false);
+    action?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedSize(
+    duration: const Duration(milliseconds: 220),
+    curve: Curves.easeOutCubic,
+    alignment: Alignment.bottomRight,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (_expanded) ...[
+          AnimatedSlide(
+            duration: const Duration(milliseconds: 180),
+            offset: _expanded ? Offset.zero : const Offset(0, .35),
+            child: FilledButton.tonalIcon(
+              key: const ValueKey('add-energy-button'),
+              onPressed: () => _select(widget.onEnergy),
+              icon: const Icon(Icons.bolt_rounded),
+              label: const Text('Recharge ou plein'),
+            ),
+          ),
+          const SizedBox(height: 8),
+          AnimatedSlide(
+            duration: const Duration(milliseconds: 220),
+            offset: _expanded ? Offset.zero : const Offset(0, .35),
+            child: FilledButton.tonalIcon(
+              key: const ValueKey('new-trip-button'),
+              onPressed: () => _select(widget.onTrip),
+              icon: const Icon(Icons.route_rounded),
+              label: const Text('Nouveau trajet'),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        FloatingActionButton.extended(
+          key: const ValueKey('add-actions-menu'),
+          heroTag: 'add-actions-menu',
+          onPressed: () => setState(() => _expanded = !_expanded),
+          icon: AnimatedRotation(
+            turns: _expanded ? .125 : 0,
+            duration: const Duration(milliseconds: 180),
+            child: Icon(_expanded ? Icons.close_rounded : Icons.add_rounded),
+          ),
+          label: Text(_expanded ? 'Fermer' : 'Ajouter'),
+        ),
+      ],
+    ),
+  );
 }
 
 class _EnergyEntry {

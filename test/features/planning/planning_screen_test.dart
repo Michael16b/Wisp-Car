@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -62,6 +64,14 @@ void main() {
     expect(find.byKey(ValueKey('planning-day-${now.day}')), findsOneWidget);
     await tester.tap(find.byTooltip('Planifier un trajet'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('planned-trip-recurrence')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chaque semaine').last);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('planned-trip-repeat-until')),
+      findsOneWidget,
+    );
     await tester.enterText(
       find.byKey(const ValueKey('planned-trip-distance')),
       '120',
@@ -69,10 +79,14 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('save-planned-trip')));
     await tester.pumpAndSettle();
-    expect(
-      await SettingsRepository(database).getJson('planned_trips'),
-      contains('"distanceMeters":120000'),
-    );
+    final plannedTrips =
+        jsonDecode(
+              (await SettingsRepository(database).getJson('planned_trips'))!,
+            )
+            as List;
+    expect(plannedTrips.length, greaterThanOrEqualTo(8));
+    expect(plannedTrips.first['distanceMeters'], 120000);
+    expect(plannedTrips.first['recurrence'], 'weekly');
 
     await tester.tap(find.byTooltip('Planifier un passage au garage'));
     await tester.pumpAndSettle();
