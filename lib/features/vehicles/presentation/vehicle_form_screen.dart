@@ -154,7 +154,32 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
         _mileage.text.isNotEmpty) {
       _batteryDegradation.text = _estimatedDegradation().toStringAsFixed(1);
     }
+    if (vehicle == null) {
+      _loadOnboardingMileagePreferences();
+    }
     if (vehicle == null && !widget.experimentalManual) _loadBrands();
+  }
+
+  Future<void> _loadOnboardingMileagePreferences() async {
+    final stored = await SettingsRepository(
+      ref.read(appDatabaseProvider),
+    ).getJson('mileage_preferences');
+    if (!mounted || stored == null) return;
+    try {
+      final preferences = jsonDecode(stored) as Map<String, dynamic>;
+      setState(() {
+        _professionalUse = preferences['professionalUse'] == true;
+        final scale = preferences['scale'] as String?;
+        if (scale == 'company' || scale == 'fiscal') _mileageScale = scale!;
+        _previousKm.text =
+            (preferences['previousAnnualKm'] as num?)?.round().toString() ?? '';
+        final rate = (preferences['companyRateEuroPerKm'] as num?)?.toDouble();
+        if (rate != null) _companyRate.text = rate.toStringAsFixed(2);
+        _resetMileageEachYear =
+            preferences['resetEachFiscalYear'] as bool? ?? true;
+        _electricUplift = preferences['electricUplift'] as bool? ?? true;
+      });
+    } catch (_) {}
   }
 
   @override
@@ -490,6 +515,7 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                 : _registration.text.trim(),
           ),
           energyType: _energyType,
+          professionalUse: Value(_professionalUse),
           fiscalPower: Value(_parseInt(_fiscalPower.text)),
           currentMileageMeters: Value((mileageKm * 1000).round()),
           batteryCapacityWh: Value(

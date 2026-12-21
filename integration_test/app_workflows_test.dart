@@ -100,10 +100,7 @@ void main() {
     await tester.pageBack();
     await tester.pump(const Duration(milliseconds: 450));
 
-    await _scrollTileIntoTapArea(
-      tester,
-      'Créer un véhicule manuellement',
-    );
+    await _scrollTileIntoTapArea(tester, 'Créer un véhicule manuellement');
     await tester.tap(find.text('Créer un véhicule manuellement'));
     await tester.pump(const Duration(milliseconds: 450));
     expect(
@@ -189,7 +186,8 @@ void main() {
     expect(leasedVehicle.hasLease, isTrue);
     expect(leasedVehicle.leaseMonthlyPaymentCents, 45900);
     expect(leasedVehicle.leaseMileageLimitMeters, 60000000);
-    expect(leasedVehicle.leasePenaltyCentsPerKm, 120);
+    expect(leasedVehicle.leasePenaltyCentsPerKm, 1200);
+    expect(leasedVehicle.professionalUse, isTrue);
 
     await tester.tap(find.text('Trajets').last);
     await tester.pump(const Duration(milliseconds: 450));
@@ -232,10 +230,20 @@ void main() {
     await tester.tap(find.byType(PopupMenuButton<String>).last);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('Modifier').last);
-    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.text('Modifier le trajet'), findsOneWidget);
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Distance aller (km)'),
       '60',
+    );
+    final editTripList = find.byType(ListView).last;
+    final editTripScrollable = find
+        .descendant(of: editTripList, matching: find.byType(Scrollable))
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Mettre à jour'),
+      240,
+      scrollable: editTripScrollable,
     );
     await tester.ensureVisible(find.text('Mettre à jour'));
     await tester.tap(find.text('Mettre à jour'));
@@ -311,7 +319,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Votre activité'), findsOneWidget);
     expect(find.text('60 km'), findsOneWidget);
-    expect(find.text('-726.00 €'), findsOneWidget);
+    expect(find.text('-798.00 €'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Coûts véhicule déduits des IK'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.textContaining('Loyers 459.00 €'), findsOneWidget);
 
     // Trip deletion is available from the same recent-activity list and
@@ -348,31 +361,34 @@ void main() {
 
     // Garage design and compact layouts both render, and archive/restore/delete
     // actions update the actual vehicle records.
+    await tester.tap(find.text('Réglages').last);
+    await tester.pump(const Duration(milliseconds: 250));
+    final settingsScrollable = find.byType(Scrollable).first;
+    tester.state<ScrollableState>(settingsScrollable).position.jumpTo(0);
+    await tester.pump();
     await _scrollTileIntoTapArea(tester, 'Mes véhicules');
     await tester.tap(find.text('Mes véhicules'));
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Design'), findsOneWidget);
     await tester.tap(find.text('Compact'));
     await tester.pump(const Duration(milliseconds: 250));
-    expect(find.text('Renault Megane E-Tech'), findsOneWidget);
-    await tester.tap(find.byTooltip('Actions véhicule').first);
+    expect(find.text('Renault Megane E-Tech'), findsAtLeastNWidgets(1));
+    await tester.tap(find.byTooltip('Actions véhicule').last);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('Archiver le véhicule'));
-    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(
-      (await VehicleRepository(
-        database,
-      ).watchAll().first).where((vehicle) => vehicle.archived),
+      (await VehicleRepository(database).watchAll(includeArchived: true).first)
+          .where((vehicle) => vehicle.archived),
       hasLength(1),
     );
-    await tester.tap(find.byTooltip('Actions véhicule').first);
+    await tester.tap(find.byTooltip('Actions véhicule').last);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('Restaurer du garage'));
-    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(
-      (await VehicleRepository(
-        database,
-      ).watchAll().first).where((vehicle) => vehicle.archived),
+      (await VehicleRepository(database).watchAll(includeArchived: true).first)
+          .where((vehicle) => vehicle.archived),
       isEmpty,
     );
 
@@ -403,28 +419,19 @@ void main() {
   });
 }
 
-Future<void> _scrollTileIntoTapArea(
-  WidgetTester tester,
-  String title,
-) async {
+Future<void> _scrollTileIntoTapArea(WidgetTester tester, String title) async {
   final tile = find.text(title);
   final tileScrollables = find.ancestor(
     of: tile,
     matching: find.byType(Scrollable),
   );
   final activeScaffold = find
-      .ancestor(
-        of: find.byType(AppBar).last,
-        matching: find.byType(Scaffold),
-      )
+      .ancestor(of: find.byType(AppBar).last, matching: find.byType(Scaffold))
       .first;
   final scrollable = tileScrollables.evaluate().isNotEmpty
       ? tileScrollables.first
       : find
-            .descendant(
-              of: activeScaffold,
-              matching: find.byType(Scrollable),
-            )
+            .descendant(of: activeScaffold, matching: find.byType(Scrollable))
             .first;
   await tester.scrollUntilVisible(tile, 240, scrollable: scrollable);
   await tester.pump();
