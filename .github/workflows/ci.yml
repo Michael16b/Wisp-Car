@@ -70,13 +70,13 @@ jobs:
         run: flutter test test/screenshots/app_screenshots_test.dart --concurrency=1
       - name: Upload screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wisp-car-screenshots
           path: build/screenshots
           if-no-files-found: warn
       - name: Upload coverage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: coverage/lcov.info
@@ -93,7 +93,7 @@ jobs:
       - run: flutter pub get
       - run: flutter pub outdated --json > pub-outdated.json || true
       - name: Upload dependency report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pub-outdated-report
           path: pub-outdated.json
