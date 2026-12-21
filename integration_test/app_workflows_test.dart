@@ -205,11 +205,11 @@ void main() {
     final tripFormScrollable = find
         .descendant(of: tripFormList, matching: find.byType(Scrollable))
         .first;
-    final tripFormPosition = tester
-        .state<ScrollableState>(tripFormScrollable)
-        .position;
-    tripFormPosition.jumpTo(tripFormPosition.maxScrollExtent);
-    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('Enregistrer le trajet'),
+      240,
+      scrollable: tripFormScrollable,
+    );
     await tester.tap(find.text('Enregistrer le trajet'));
     await tester.pump(const Duration(milliseconds: 450));
     final savedTrips = await TripRepository(database).watchAll().first;
@@ -375,7 +375,17 @@ void main() {
     expect(find.text('Renault Megane E-Tech'), findsAtLeastNWidgets(1));
     await tester.tap(find.byTooltip('Actions véhicule').last);
     await tester.pump(const Duration(milliseconds: 200));
-    await tester.ensureVisible(find.text('Archiver le véhicule'));
+    final vehicleActionsScroll = find
+        .descendant(
+          of: find.byType(SingleChildScrollView).last,
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Archiver le véhicule'),
+      120,
+      scrollable: vehicleActionsScroll,
+    );
     await tester.tap(find.text('Archiver le véhicule'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(
@@ -385,7 +395,17 @@ void main() {
     );
     await tester.tap(find.byTooltip('Actions véhicule').last);
     await tester.pump(const Duration(milliseconds: 200));
-    await tester.ensureVisible(find.text('Restaurer du garage'));
+    final vehicleActionsRestoreScroll = find
+        .descendant(
+          of: find.byType(SingleChildScrollView).last,
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Restaurer du garage'),
+      120,
+      scrollable: vehicleActionsRestoreScroll,
+    );
     await tester.tap(find.text('Restaurer du garage'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(
