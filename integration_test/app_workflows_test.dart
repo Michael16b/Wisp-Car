@@ -204,9 +204,12 @@ void main() {
       '42',
     );
     final tripFormList = find.byType(ListView).last;
-    final tripFormPosition = Scrollable.of(
-      tester.element(tripFormList),
-    ).position;
+    final tripFormScrollable = find
+        .descendant(of: tripFormList, matching: find.byType(Scrollable))
+        .first;
+    final tripFormPosition = tester
+        .state<ScrollableState>(tripFormScrollable)
+        .position;
     tripFormPosition.jumpTo(tripFormPosition.maxScrollExtent);
     await tester.pump();
     await tester.tap(find.text('Enregistrer le trajet'));
