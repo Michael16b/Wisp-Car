@@ -42,12 +42,13 @@ jobs:
           fi
       - name: Run Android instrumented journeys
         uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 10
         with:
           api-level: 35
           arch: x86_64
           profile: pixel_2
           script: flutter test integration_test/app_workflows_test.dart -d emulator-5554
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 480
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
 
   analyze-test:
