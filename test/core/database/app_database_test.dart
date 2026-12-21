@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wisp_car/core/database/app_database.dart';
 import 'package:wisp_car/core/database/repositories.dart';
 import 'package:wisp_car/core/database/energy_repositories.dart';
+import 'package:wisp_car/core/database/trip_repositories.dart';
 
 void main() {
   test('creates the schema and performs vehicle CRUD', () async {
@@ -82,6 +83,37 @@ void main() {
     expect(vehicle.read<int>('lease_monthly_payment_cents'), 0);
   });
 
+  test('migration preserves starting odometer and applies recorded trips', () async {
+    final executor = NativeDatabase.memory(
+      setup: (database) {
+        database.execute(
+          'CREATE TABLE vehicles (id TEXT PRIMARY KEY, current_mileage_meters INTEGER NOT NULL)',
+        );
+        database.execute(
+          "INSERT INTO vehicles (id, current_mileage_meters) VALUES ('old-car', 35000000)",
+        );
+        database.execute(
+          'CREATE TABLE trips (id TEXT PRIMARY KEY, vehicle_id TEXT NOT NULL, distance_meters INTEGER NOT NULL)',
+        );
+        database.execute(
+          "INSERT INTO trips (id, vehicle_id, distance_meters) VALUES ('saved-trip', 'old-car', 500000)",
+        );
+        database.execute('PRAGMA user_version = 3');
+      },
+    );
+    final database = AppDatabase(executor);
+    addTearDown(database.close);
+
+    final vehicle = await database
+        .customSelect(
+          'SELECT current_mileage_meters, odometer_offset_meters FROM vehicles WHERE id = ?',
+          variables: [Variable.withString('old-car')],
+        )
+        .getSingle();
+    expect(vehicle.read<int>('odometer_offset_meters'), 35000000);
+    expect(vehicle.read<int>('current_mileage_meters'), 35500000);
+  });
+
   test('stores settings and persists a vehicle after reopening', () async {
     final directory = await Directory.systemTemp.createTemp('wisp-car-db');
     addTearDown(() => directory.delete(recursive: true));
@@ -139,4 +171,81 @@ void main() {
     expect(sessions.single.energyWh, 22500);
     expect(sessions.single.amountPaidCents, 840);
   });
+
+  test(
+    'actual trip distances update vehicle odometer on add, edit and delete',
+    () async {
+      final database = AppDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+      final vehicles = VehicleRepository(database);
+      final trips = TripRepository(database);
+      await vehicles.insert(
+        VehiclesCompanion.insert(
+          id: 'odometer-car',
+          name: 'Voiture compteur',
+          energyType: 'electric',
+          currentMileageMeters: const Value(35000000),
+        ),
+      );
+
+      final trip = TripsCompanion.insert(
+        id: 'odometer-trip',
+        vehicleId: 'odometer-car',
+        tripDate: DateTime(2026, 12, 21),
+        distanceMeters: 500000,
+      );
+      await trips.insert(trip);
+      expect((await vehicles.getAll()).single.currentMileageMeters, 35500000);
+
+      await trips.updateById(
+        'odometer-trip',
+        const TripsCompanion(distanceMeters: Value(750000)),
+      );
+      expect((await vehicles.getAll()).single.currentMileageMeters, 35750000);
+
+      await trips.deleteById('odometer-trip');
+      expect((await vehicles.getAll()).single.currentMileageMeters, 35000000);
+    },
+  );
+
+  test(
+    'manual odometer correction becomes the base for future trip totals',
+    () async {
+      final database = AppDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+      final vehicles = VehicleRepository(database);
+      final trips = TripRepository(database);
+      await vehicles.insert(
+        VehiclesCompanion.insert(
+          id: 'corrected-car',
+          name: 'Compteur corrigé',
+          energyType: 'electric',
+          currentMileageMeters: const Value(35000000),
+        ),
+      );
+      await trips.insert(
+        TripsCompanion.insert(
+          id: 'old-trip',
+          vehicleId: 'corrected-car',
+          tripDate: DateTime(2026, 12, 21),
+          distanceMeters: 500000,
+        ),
+      );
+      await vehicles.updateById(
+        'corrected-car',
+        const VehiclesCompanion(currentMileageMeters: Value(36000000)),
+      );
+
+      await trips.insert(
+        TripsCompanion.insert(
+          id: 'new-trip',
+          vehicleId: 'corrected-car',
+          tripDate: DateTime(2026, 12, 22),
+          distanceMeters: 250000,
+        ),
+      );
+
+      expect((await vehicles.getAll()).single.currentMileageMeters, 36250000);
+    },
+  );
 }

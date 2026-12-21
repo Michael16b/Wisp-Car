@@ -817,6 +817,8 @@ class _VehicleFormScreenState extends ConsumerState<VehicleFormScreen> {
                 controller: _mileage,
                 decoration: const InputDecoration(
                   labelText: 'Kilométrage actuel (km)',
+                  helperText:
+                      'Les trajets réalisés et enregistrés s’ajoutent automatiquement.',
                 ),
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,

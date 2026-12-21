@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:drift/drift.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../../core/database/app_database.dart';
@@ -112,6 +113,13 @@ class BackupService {
   Future<void> restoreBackup(String source) async {
     final document = validateBackup(source);
     final tables = document['tables'] as Map<String, dynamic>;
+    final legacyOdometerIds = <String>[];
+    for (final row in tables['vehicles'] as List<dynamic>) {
+      if (row is Map && row['odometer_offset_meters'] == null) {
+        final id = row['id'];
+        if (id is String) legacyOdometerIds.add(id);
+      }
+    }
 
     await database.transaction(() async {
       for (final tableName in tableNames.reversed) {
@@ -141,6 +149,21 @@ class BackupService {
             columns.map((column) => _databaseValue(values[column])).toList(),
           );
         }
+      }
+      for (final id in legacyOdometerIds) {
+        final row = await database
+            .customSelect(
+              'SELECT current_mileage_meters, (SELECT COALESCE(SUM(distance_meters), 0) FROM trips WHERE trips.vehicle_id = vehicles.id) AS trip_meters FROM vehicles WHERE id = ?',
+              variables: [Variable.withString(id)],
+            )
+            .getSingleOrNull();
+        if (row == null) continue;
+        final startingMileage = row.read<int>('current_mileage_meters');
+        final tripMeters = row.read<int>('trip_meters');
+        await database.customStatement(
+          'UPDATE vehicles SET odometer_offset_meters = ?, current_mileage_meters = ? WHERE id = ?',
+          [startingMileage, startingMileage + tripMeters, id],
+        );
       }
     });
   }

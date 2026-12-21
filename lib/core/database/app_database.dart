@@ -17,6 +17,7 @@ class Vehicles extends Table {
   IntColumn get fiscalPower => integer().nullable()();
   IntColumn get currentMileageMeters =>
       integer().withDefault(const Constant(0))();
+  IntColumn get odometerOffsetMeters => integer().nullable()();
   IntColumn get batteryCapacityWh => integer().nullable()();
   IntColumn get batteryUsableWh => integer().nullable()();
   IntColumn get wltpRangeMeters => integer().nullable()();
@@ -347,7 +348,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -366,6 +367,33 @@ class AppDatabase extends _$AppDatabase {
         await customStatement(
           'UPDATE vehicles SET lease_penalty_cents_per_km = lease_penalty_cents_per_km * 10 WHERE lease_penalty_cents_per_km IS NOT NULL',
         );
+      }
+      if (from < 4) {
+        await migrator.addColumn(vehicles, vehicles.odometerOffsetMeters);
+        final vehicleColumns = await customSelect(
+          'PRAGMA table_info(vehicles)',
+        ).get();
+        final hasCurrentMileage = vehicleColumns.any(
+          (column) => column.read<String>('name') == 'current_mileage_meters',
+        );
+        if (hasCurrentMileage) {
+          await customStatement(
+            'UPDATE vehicles SET odometer_offset_meters = current_mileage_meters',
+          );
+        }
+        final tripsTable = await customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
+        ).getSingleOrNull();
+        if (hasCurrentMileage && tripsTable != null) {
+          await customStatement('''
+            UPDATE vehicles
+            SET current_mileage_meters = current_mileage_meters + (
+              SELECT COALESCE(SUM(distance_meters), 0)
+              FROM trips
+              WHERE trips.vehicle_id = vehicles.id
+            )
+          ''');
+        }
       }
     },
   );
