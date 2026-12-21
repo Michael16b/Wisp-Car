@@ -120,6 +120,9 @@ void main() {
       find.widgetWithText(TextFormField, 'Marque'),
       'Renault',
     );
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump(const Duration(milliseconds: 250));
+    await _scrollTileIntoTapArea(tester, 'Modèle');
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Modèle'),
       'Megane E-Tech',
