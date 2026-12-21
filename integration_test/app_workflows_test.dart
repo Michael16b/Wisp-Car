@@ -203,12 +203,7 @@ void main() {
       find.widgetWithText(TextFormField, 'Distance aller (km)'),
       '42',
     );
-    await tester.scrollUntilVisible(
-      find.text('Enregistrer le trajet'),
-      240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text('Enregistrer le trajet'));
+    await _scrollTileIntoTapArea(tester, 'Enregistrer le trajet');
     await tester.pump(const Duration(milliseconds: 450));
     await tester.tap(find.text('Enregistrer le trajet'));
     await tester.pump(const Duration(milliseconds: 450));
