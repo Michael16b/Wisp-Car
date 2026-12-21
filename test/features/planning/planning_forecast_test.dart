@@ -13,6 +13,7 @@ void main() {
     energyType: 'electric',
     fiscalPower: 4,
     currentMileageMeters: 10000000,
+    professionalUse: true,
     referenceConsumptionWhPerKm: 200,
     hasLease: true,
     leaseMonthlyPaymentCents: 32000,

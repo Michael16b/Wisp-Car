@@ -173,6 +173,41 @@ void main() {
   });
 
   test(
+    'stores per-vehicle settings and route type on recorded trips',
+    () async {
+      final database = AppDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+      final vehicles = VehicleRepository(database);
+      await vehicles.insert(
+        VehiclesCompanion.insert(
+          id: 'profile-car',
+          name: 'Voiture suivie',
+          energyType: 'electric',
+          currentBatteryPermille: const Value(730),
+          professionalUse: const Value(true),
+        ),
+      );
+      final tripRepository = TripRepository(database);
+      await tripRepository.insert(
+        TripsCompanion.insert(
+          id: 'highway-trip',
+          vehicleId: 'profile-car',
+          tripDate: DateTime(2026, 12, 21),
+          distanceMeters: 120000,
+          tripType: const Value('professional'),
+          roadType: const Value('highway'),
+        ),
+      );
+
+      final vehicle = (await vehicles.getAll()).single;
+      final trip = (await database.select(database.trips).get()).single;
+      expect(vehicle.professionalUse, isTrue);
+      expect(vehicle.currentBatteryPermille, 730);
+      expect(trip.roadType, 'highway');
+    },
+  );
+
+  test(
     'actual trip distances update vehicle odometer on add, edit and delete',
     () async {
       final database = AppDatabase(NativeDatabase.memory());

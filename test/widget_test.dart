@@ -52,6 +52,7 @@ void main() {
       model: 'Megane E-Tech',
       energyType: 'electric',
       currentMileageMeters: 12340000,
+      professionalUse: true,
       wltpRangeMeters: 410000,
       hasLease: false,
       leaseMonthlyPaymentCents: 0,

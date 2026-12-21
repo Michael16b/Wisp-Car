@@ -1277,6 +1277,19 @@ class _EnergyFormState extends State<_EnergyForm> {
                   : Value((batteryEnd.clamp(0, 100) * 10).round()),
             ),
           );
+      if (batteryEnd > 0) {
+        await widget.ref
+            .read(vehicleRepositoryProvider)
+            .updateById(
+              _vehicle,
+              VehiclesCompanion(
+                currentBatteryPermille: Value(
+                  (batteryEnd.clamp(0, 100) * 10).round(),
+                ),
+                updatedAt: Value(now),
+              ),
+            );
+      }
       if (_applyLoyalty && _loyaltyProgramId != null && loyaltyValue > 0) {
         final program =
             (widget.ref.read(loyaltyProgramsProvider).valueOrNull ??

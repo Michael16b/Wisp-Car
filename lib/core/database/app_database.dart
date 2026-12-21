@@ -18,6 +18,9 @@ class Vehicles extends Table {
   IntColumn get currentMileageMeters =>
       integer().withDefault(const Constant(0))();
   IntColumn get odometerOffsetMeters => integer().nullable()();
+  IntColumn get currentBatteryPermille => integer().nullable()();
+  BoolColumn get professionalUse =>
+      boolean().withDefault(const Constant(false))();
   IntColumn get batteryCapacityWh => integer().nullable()();
   IntColumn get batteryUsableWh => integer().nullable()();
   IntColumn get wltpRangeMeters => integer().nullable()();
@@ -93,6 +96,7 @@ class Trips extends Table {
   IntColumn get distanceMeters => integer()();
   TextColumn get tripType =>
       text().withDefault(const Constant('professional'))();
+  TextColumn get roadType => text().withDefault(const Constant('road'))();
   TextColumn get category => text().withDefault(const Constant('other'))();
   TextColumn get status => text().withDefault(const Constant('completed'))();
   IntColumn get mileageAmountCents =>
@@ -348,7 +352,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -393,6 +397,16 @@ class AppDatabase extends _$AppDatabase {
               WHERE trips.vehicle_id = vehicles.id
             )
           ''');
+        }
+      }
+      if (from < 5) {
+        await migrator.addColumn(vehicles, vehicles.currentBatteryPermille);
+        await migrator.addColumn(vehicles, vehicles.professionalUse);
+        final tripsTable = await customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
+        ).getSingleOrNull();
+        if (tripsTable != null) {
+          await migrator.addColumn(trips, trips.roadType);
         }
       }
     },

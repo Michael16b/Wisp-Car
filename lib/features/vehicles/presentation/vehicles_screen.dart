@@ -1,11 +1,16 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/database/database_providers.dart';
+import '../../../core/database/repositories.dart';
+import '../../../core/preferences/tracking_units.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../energy/presentation/energy_providers.dart';
 import '../../trips/presentation/trips_providers.dart';
@@ -385,7 +390,7 @@ class _DesignVehicleCard extends ConsumerWidget {
           InkWell(
             onTap: onEdit,
             child: SizedBox(
-              height: 194,
+              height: 252,
               child: Stack(
                 children: [
                   Positioned.fill(
@@ -396,7 +401,7 @@ class _DesignVehicleCard extends ConsumerWidget {
                           )
                         : Image.network(
                             image,
-                            fit: BoxFit.cover,
+                            fit: BoxFit.contain,
                             alignment: Alignment.center,
                             errorBuilder: (_, _, _) =>
                                 const _GarageCarFallback(),
@@ -549,6 +554,46 @@ class _DesignVehicleCard extends ConsumerWidget {
                         ),
                       ),
                     ],
+                    if (vehicle.energyType == 'electric' ||
+                        vehicle.energyType == 'hybrid') ...[
+                      const SizedBox(height: 12),
+                      _BatteryLevelControl(vehicle: vehicle),
+                    ],
+                    const SizedBox(height: 12),
+                    SwitchListTile.adaptive(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      title: const Text('Usage professionnel'),
+                      subtitle: Text(
+                        vehicle.professionalUse
+                            ? 'Les indemnités kilométriques sont calculées pour cette voiture.'
+                            : 'Activez le calcul des indemnités sur ses trajets professionnels.',
+                      ),
+                      value: vehicle.professionalUse,
+                      onChanged: (enabled) async {
+                        await ref
+                            .read(vehicleRepositoryProvider)
+                            .updateById(
+                              vehicle.id,
+                              VehiclesCompanion(
+                                professionalUse: Value(enabled),
+                                updatedAt: Value(DateTime.now()),
+                              ),
+                            );
+                        ref.invalidate(allVehiclesProvider);
+                      },
+                    ),
+                    if (vehicle.energyType == 'electric' ||
+                        vehicle.energyType == 'hybrid') ...[
+                      const SizedBox(height: 16),
+                      _RoutePerformance(
+                        vehicle: vehicle,
+                        trips: tripItems,
+                        units:
+                            ref.watch(trackingUnitsProvider).valueOrNull ??
+                            const TrackingUnits(),
+                        database: ref.read(appDatabaseProvider),
+                      ),
+                    ],
                   ],
                 );
               },
@@ -558,6 +603,207 @@ class _DesignVehicleCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _BatteryLevelControl extends ConsumerWidget {
+  const _BatteryLevelControl({required this.vehicle});
+
+  final Vehicle vehicle;
+
+  Future<void> _edit(BuildContext context, WidgetRef ref) async {
+    var value = (vehicle.currentBatteryPermille ?? 800) / 10;
+    final selected = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Batterie actuelle'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${value.round()} %',
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Slider(
+                value: value,
+                min: 0,
+                max: 100,
+                divisions: 100,
+                label: '${value.round()} %',
+                onChanged: (next) => setDialogState(() => value = next),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, value),
+              child: const Text('Enregistrer'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (selected == null) return;
+    await ref
+        .read(vehicleRepositoryProvider)
+        .updateById(
+          vehicle.id,
+          VehiclesCompanion(
+            currentBatteryPermille: Value((selected * 10).round()),
+            updatedAt: Value(DateTime.now()),
+          ),
+        );
+    ref.invalidate(allVehiclesProvider);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final percent = vehicle.currentBatteryPermille == null
+        ? null
+        : vehicle.currentBatteryPermille! / 10;
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => _edit(context, ref),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.battery_charging_full_rounded, size: 18),
+                const SizedBox(width: 8),
+                const Text('Charge actuelle'),
+                const Spacer(),
+                Text(
+                  percent == null ? 'À renseigner' : '${percent.round()} %',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(width: 4),
+                const Icon(Icons.edit_outlined, size: 16),
+              ],
+            ),
+            const SizedBox(height: 7),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: (percent ?? 0) / 100,
+                minHeight: 8,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RoutePerformance extends StatelessWidget {
+  const _RoutePerformance({
+    required this.vehicle,
+    required this.trips,
+    required this.units,
+    required this.database,
+  });
+
+  final Vehicle vehicle;
+  final List<Trip> trips;
+  final TrackingUnits units;
+  final AppDatabase database;
+
+  static const _labels = {
+    'city': 'Ville',
+    'road': 'Route',
+    'expressway': 'Voie express',
+    'highway': 'Autoroute',
+  };
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String?>(
+    future: SettingsRepository(
+      database,
+    ).getJson('vehicle_consumption_${vehicle.id}'),
+    builder: (context, snapshot) {
+      Map<String, double> profile = const {};
+      final raw = snapshot.data;
+      if (raw != null) {
+        try {
+          profile = (jsonDecode(raw) as Map<String, dynamic>).map(
+            (key, value) => MapEntry(key, (value as num).toDouble()),
+          );
+        } catch (_) {}
+      }
+      final groups = <String, List<Trip>>{};
+      for (final trip in trips) {
+        groups.putIfAbsent(trip.roadType, () => []).add(trip);
+      }
+      if (groups.isEmpty) return const SizedBox.shrink();
+      final fallback = (vehicle.referenceConsumptionWhPerKm ?? 0) / 10;
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface.withValues(alpha: .72),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Consommation par type de route',
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              'Estimations selon vos trajets enregistrés et les consommations configurées.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 10),
+            ...groups.entries.map((entry) {
+              final km =
+                  entry.value.fold<int>(
+                    0,
+                    (total, trip) => total + trip.distanceMeters,
+                  ) /
+                  1000;
+              final consumption = profile[entry.key] ?? fallback;
+              final label = _labels[entry.key] ?? entry.key;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '$label · ${entry.value.length} trajet${entry.value.length == 1 ? '' : 's'}',
+                      ),
+                    ),
+                    Text(
+                      consumption > 0
+                          ? '${consumption.toStringAsFixed(1)} kWh/100 km'
+                          : 'À configurer',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      '${units.fromKm(km).toStringAsFixed(0)} ${units.distance}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class _GarageStat extends StatelessWidget {

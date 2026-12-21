@@ -69,6 +69,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
     _date = trip?.tripDate ?? DateTime.now();
     _vehicleId = trip?.vehicleId ?? '';
     _tripType = trip?.tripType ?? 'professional';
+    _roadType = trip?.roadType ?? 'road';
     _loadMileagePreferences();
     _loadUnits();
     if (_vehicleId.isNotEmpty) _loadConsumptionProfile(_vehicleId);
@@ -400,7 +401,6 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
       } catch (_) {}
     }
     final scale = (preferences['scale'] as String?) ?? 'fiscal';
-    final professionalUse = preferences['professionalUse'] as bool? ?? true;
     final resetEachYear = preferences['resetEachFiscalYear'] as bool? ?? true;
     final previousYear = (preferences['previousAnnualKmYear'] as num?)?.toInt();
     final savedPreviousAnnualKm =
@@ -427,7 +427,8 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
         .where((vehicle) => vehicle.id == _vehicleId)
         .firstOrNull;
     final isManualRate = _rate.text.trim().isNotEmpty;
-    final mileageCents = !professionalUse && _tripType == 'professional'
+    final vehicleProfessionalUse = chosenVehicle?.professionalUse ?? false;
+    final mileageCents = !vehicleProfessionalUse && _tripType == 'professional'
         ? 0
         : isManualRate
         ? const MileageCalculator()
@@ -463,14 +464,15 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
       'yearToDateKmBeforeTrip': yearToDateKm,
       'annualReset': resetEachYear,
       'electricUplift': electricUplift,
-      'professionalUse': professionalUse,
+      'professionalUse': vehicleProfessionalUse,
       'calculatedAt': DateTime.now().toIso8601String(),
     });
     final returnYearToDateKm =
         resetEachYear && (_returnDate ?? _date).year != _date.year
         ? 0
         : yearToDateKm + distanceKm.round();
-    final returnMileageCents = !professionalUse && _tripType == 'professional'
+    final returnMileageCents =
+        !vehicleProfessionalUse && _tripType == 'professional'
         ? 0
         : scale == 'company'
         ? (distanceKm * companyRate * 100).round()
@@ -503,6 +505,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
           ),
           distanceMeters: distanceMeters,
           tripType: Value(_tripType),
+          roadType: Value(_roadType),
           mileageAmountCents: Value(mileageCents),
           reimbursedAmountCents: Value((reimbursedEuros * 100).round()),
           scaleSnapshotJson: Value(snapshot),
@@ -522,6 +525,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
           ),
           distanceMeters: Value(distanceMeters),
           tripType: Value(_tripType),
+          roadType: Value(_roadType),
           mileageAmountCents: Value(mileageCents),
           reimbursedAmountCents: Value((reimbursedEuros * 100).round()),
           scaleSnapshotJson: Value(snapshot),
@@ -542,6 +546,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
           destination: Value(_departure.text.trim()),
           distanceMeters: distanceMeters,
           tripType: Value(_tripType),
+          roadType: Value(_roadType),
           mileageAmountCents: Value(returnMileageCents),
           scaleSnapshotJson: Value(snapshot),
         ),
@@ -591,6 +596,9 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
     final km = _units.toKm(_parseDouble(_distance.text));
     if (_tripType != 'professional') {
       return 'Aucune indemnité pour ce type de trajet.';
+    }
+    if (vehicle?.professionalUse != true) {
+      return 'Usage professionnel désactivé pour ce véhicule dans le garage.';
     }
     if (_parseDouble(_distance.text) <= 0) {
       return 'Saisissez la distance pour calculer votre indemnité.';
@@ -703,6 +711,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (mounted && _vehicleId.isEmpty) {
                       setState(() => _vehicleId = selectable.first.id);
+                      _loadConsumptionProfile(selectable.first.id);
                     }
                   });
                 }
@@ -730,7 +739,8 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
             const SizedBox(height: 12),
             SegmentedButton<String>(
               segments: [
-                if (_professionalUse || widget.trip?.tripType == 'professional')
+                if (selectedVehicle?.professionalUse == true ||
+                    widget.trip?.tripType == 'professional')
                   const ButtonSegment(
                     value: 'professional',
                     label: Text('Professionnel'),
@@ -745,6 +755,15 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen> {
               onSelectionChanged: (values) =>
                   setState(() => _tripType = values.first),
             ),
+            if (_tripType == 'professional' &&
+                selectedVehicle != null &&
+                !selectedVehicle.professionalUse)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'Activez « Usage professionnel » dans le garage pour calculer les indemnités de cette voiture.',
+                ),
+              ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _departure,

@@ -21,6 +21,7 @@ void main() {
       model: 'ë-C3',
       energyType: 'electric',
       currentMileageMeters: 120000,
+      professionalUse: true,
       referenceConsumptionWhPerKm: 138,
       hasLease: false,
       leaseMonthlyPaymentCents: 0,
