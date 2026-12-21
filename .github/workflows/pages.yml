@@ -27,21 +27,21 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Download Android APK
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: wisp-car-android-apk
           path: docs/downloads/android
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Download iOS archive
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: wisp-car-ios-unsigned
           path: docs/downloads/ios
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Download desktop builds
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: wisp-car-*
           path: docs/downloads/desktop
