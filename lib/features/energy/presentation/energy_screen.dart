@@ -577,6 +577,7 @@ class _EnergyFormState extends State<_EnergyForm> {
   }
 
   Future<void> _chooseStation(List<Station> stations) async {
+    final stationItems = [...stations];
     final sessions =
         widget.ref.read(chargingSessionsProvider).valueOrNull ??
         const <ChargingSession>[];
@@ -597,7 +598,7 @@ class _EnergyFormState extends State<_EnergyForm> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
-          final filtered = stations
+          final filtered = stationItems
               .where(
                 (station) =>
                     station.name.toLowerCase().contains(
@@ -728,22 +729,52 @@ class _EnergyFormState extends State<_EnergyForm> {
                                   '+${rules.loyaltyEuroPerKwh.toStringAsFixed(2)} €/kWh',
                               ].whereType<String>().join(' · '),
                             ),
-                            trailing: IconButton(
-                              tooltip: favorite
-                                  ? 'Retirer des favoris'
-                                  : 'Ajouter aux favoris',
-                              icon: Icon(
-                                favorite ? Icons.star : Icons.star_border,
-                              ),
-                              onPressed: () async {
-                                final nextFavorite = !favorite;
-                                await _setStationFavorite(
-                                  station,
-                                  nextFavorite,
-                                );
-                                favoriteOverrides[station.id] = nextFavorite;
-                                setDialogState(() {});
-                              },
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: favorite
+                                      ? 'Retirer des favoris'
+                                      : 'Ajouter aux favoris',
+                                  icon: Icon(
+                                    favorite ? Icons.star : Icons.star_border,
+                                  ),
+                                  onPressed: () async {
+                                    final nextFavorite = !favorite;
+                                    await _setStationFavorite(
+                                      station,
+                                      nextFavorite,
+                                    );
+                                    favoriteOverrides[station.id] =
+                                        nextFavorite;
+                                    setDialogState(() {});
+                                  },
+                                ),
+                                IconButton(
+                                  key: ValueKey('edit-station-${station.id}'),
+                                  tooltip: 'Modifier la borne',
+                                  icon: const Icon(Icons.edit_outlined),
+                                  onPressed: () async {
+                                    final updated = await _createStation(
+                                      context,
+                                      programs,
+                                      station: station,
+                                    );
+                                    if (updated == null ||
+                                        !dialogContext.mounted) {
+                                      return;
+                                    }
+                                    final index = stationItems.indexWhere(
+                                      (item) => item.id == updated.id,
+                                    );
+                                    if (index >= 0) {
+                                      setDialogState(
+                                        () => stationItems[index] = updated,
+                                      );
+                                    }
+                                  },
+                                ),
+                              ],
                             ),
                             onTap: () {
                               _selectStation(station);
@@ -898,19 +929,49 @@ class _EnergyFormState extends State<_EnergyForm> {
 
   Future<Station?> _createStation(
     BuildContext context,
-    List<LoyaltyProgram> programs,
-  ) async {
+    List<LoyaltyProgram> programs, {
+    Station? station,
+  }) async {
     final availablePrograms = [...programs];
-    final name = TextEditingController();
-    final address = TextEditingController();
-    final price = TextEditingController();
-    final loyaltyRate = TextEditingController();
-    final dailyCap = TextEditingController();
-    final profiles = <_StationProfileDraft>[_StationProfileDraft()];
-    final connectorTypes = <String>{};
-    String? programId;
-    DateTime? validUntil;
+    final existingRules = _rules(station);
+    final name = TextEditingController(text: station?.name ?? '');
+    final address = TextEditingController(text: station?.address ?? '');
+    final price = TextEditingController(
+      text: existingRules.priceEuroPerKwh > 0
+          ? existingRules.priceEuroPerKwh.toStringAsFixed(2)
+          : '',
+    );
+    final loyaltyRate = TextEditingController(
+      text: existingRules.loyaltyEuroPerKwh > 0
+          ? existingRules.loyaltyEuroPerKwh.toStringAsFixed(2)
+          : '',
+    );
+    final dailyCap = TextEditingController(
+      text: existingRules.dailyCapKwh > 0
+          ? existingRules.dailyCapKwh.toStringAsFixed(2)
+          : '',
+    );
+    final profiles = existingRules.profiles.isEmpty
+        ? <_StationProfileDraft>[_StationProfileDraft()]
+        : existingRules.profiles
+              .map(
+                (profile) => _StationProfileDraft(
+                  power: profile.powerKw.toStringAsFixed(1),
+                  price: profile.priceEuroPerKwh.toStringAsFixed(2),
+                ),
+              )
+              .toList();
+    final connectorTypes = (station?.stationType ?? '')
+        .split(', ')
+        .where((type) => type.trim().isNotEmpty)
+        .toSet();
+    String? programId = existingRules.programId;
+    DateTime? validUntil = existingRules.validUntil;
     Station? created;
+    final availableConnectorTypes = [
+      ..._stationConnectorTypes,
+      ...connectorTypes.where((type) => !_stationConnectorTypes.contains(type)),
+    ];
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -958,10 +1019,16 @@ class _EnergyFormState extends State<_EnergyForm> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Nouvelle borne',
+                          station == null
+                              ? 'Nouvelle borne'
+                              : 'Modifier la borne',
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
-                        const Text('Tarifs, puissances et fidélité'),
+                        Text(
+                          station == null
+                              ? 'Tarifs, puissances et fidélité'
+                              : 'Modifiez les prises, tarifs et fidélité.',
+                        ),
                       ],
                     ),
                   ),
@@ -1008,7 +1075,7 @@ class _EnergyFormState extends State<_EnergyForm> {
                         const SizedBox(height: 4),
                         Wrap(
                           spacing: 8,
-                          children: _stationConnectorTypes
+                          children: availableConnectorTypes
                               .map(
                                 (connector) => FilterChip(
                                   key: ValueKey('station-connector-$connector'),
@@ -1204,7 +1271,7 @@ class _EnergyFormState extends State<_EnergyForm> {
                       onPressed: () async {
                         if (name.text.trim().isEmpty) return;
                         final rules = _StationRules(
-                          favorite: false,
+                          favorite: existingRules.favorite,
                           priceEuroPerKwh: _number(price.text),
                           loyaltyEuroPerKwh: _number(loyaltyRate.text),
                           dailyCapKwh: _number(dailyCap.text),
@@ -1225,45 +1292,57 @@ class _EnergyFormState extends State<_EnergyForm> {
                               : const [],
                         );
                         final id =
+                            station?.id ??
                             'station-${DateTime.now().microsecondsSinceEpoch}';
-                        await widget.ref
-                            .read(stationRepositoryProvider)
-                            .insert(
-                              StationsCompanion.insert(
-                                id: id,
-                                name: name.text.trim(),
-                                stationType: Value(
-                                  connectorTypes.isEmpty
-                                      ? null
-                                      : connectorTypes.join(', '),
-                                ),
-                                address: Value(
-                                  address.text.trim().isEmpty
-                                      ? null
-                                      : address.text.trim(),
-                                ),
-                                notes: Value(rules.encode()),
-                              ),
-                            );
+                        final stationType = connectorTypes.isEmpty
+                            ? null
+                            : connectorTypes.join(', ');
+                        final stationAddress = address.text.trim().isEmpty
+                            ? null
+                            : address.text.trim();
+                        final repository = widget.ref.read(
+                          stationRepositoryProvider,
+                        );
+                        if (station == null) {
+                          await repository.insert(
+                            StationsCompanion.insert(
+                              id: id,
+                              name: name.text.trim(),
+                              stationType: Value(stationType),
+                              address: Value(stationAddress),
+                              notes: Value(rules.encode()),
+                            ),
+                          );
+                        } else {
+                          await repository.updateById(
+                            id,
+                            StationsCompanion(
+                              name: Value(name.text.trim()),
+                              stationType: Value(stationType),
+                              address: Value(stationAddress),
+                              notes: Value(rules.encode()),
+                            ),
+                          );
+                        }
                         created = Station(
                           id: id,
                           name: name.text.trim(),
-                          address: address.text.trim().isEmpty
-                              ? null
-                              : address.text.trim(),
-                          stationType: connectorTypes.isEmpty
-                              ? null
-                              : connectorTypes.join(', '),
-                          operatorId: null,
-                          latitude: null,
-                          longitude: null,
-                          energyTypes: '',
+                          address: stationAddress,
+                          stationType: stationType,
+                          operatorId: station?.operatorId,
+                          latitude: station?.latitude,
+                          longitude: station?.longitude,
+                          energyTypes: station?.energyTypes ?? '',
                           notes: rules.encode(),
-                          createdAt: DateTime.now(),
+                          createdAt: station?.createdAt ?? DateTime.now(),
                         );
                         if (dialogContext.mounted) Navigator.pop(dialogContext);
                       },
-                      child: const Text('Enregistrer la borne'),
+                      child: Text(
+                        station == null
+                            ? 'Enregistrer la borne'
+                            : 'Enregistrer les modifications',
+                      ),
                     ),
                   ),
                 ],
@@ -1983,6 +2062,10 @@ class _StationProfile {
 }
 
 class _StationProfileDraft {
-  final power = TextEditingController(text: '7.4');
-  final price = TextEditingController();
+  _StationProfileDraft({String power = '7.4', String price = ''})
+    : power = TextEditingController(text: power),
+      price = TextEditingController(text: price);
+
+  final TextEditingController power;
+  final TextEditingController price;
 }
